@@ -407,7 +407,19 @@
 
     </PreferenceCategory>
 
+    <PreferenceCategory android:title="動画フィルター">
+        <EditTextPreference
+            android:key="nicovideo_ng_tags"
+            android:title="非表示にするタグ"
+            android:summary="ランキングと関連動画から除外するタグをカンマ区切りで入力します。検索結果には適用されません。" />
+    </PreferenceCategory>
+
     <PreferenceCategory android:title="@string/leave_app">
+        <SwitchPreference
+            android:key="setting_leave_pip"
+            android:defaultValue="false"
+            android:title="ピクチャー イン ピクチャー"
+            android:summary="動画再生中にホームへ移動すると小窓で再生します。他の離脱時再生設定より優先されます。" />
 
         <SwitchPreference
             android:defaultValue="false"

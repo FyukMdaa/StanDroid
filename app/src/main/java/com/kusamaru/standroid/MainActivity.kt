@@ -583,9 +583,30 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        viewBinding.activityMainToolBar.isVisible = !isInPictureInPictureMode
+        if (isInPictureInPictureMode) {
+            viewBinding.mainActivityBottomNavigationView.isVisible = false
+        } else {
+            setVisibilityBottomNav()
+        }
+    }
+
     /** アプリを離れたとき */
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
+        val player = supportFragmentManager.findFragmentById(R.id.main_activity_fragment_layout)
+        val playing = when (player) {
+            is NicoVideoFragment -> player.viewModel.playerIsPlaying.value == true
+            is JCNicoVideoFragment -> player.viewModel.playerIsPlaying.value == true
+            else -> false
+        }
+        if (playing && prefSetting.getBoolean("setting_leave_pip", false) &&
+            packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+            if (enterPictureInPictureMode(android.app.PictureInPictureParams.Builder()
+                    .setAspectRatio(android.util.Rational(16, 9)).build())) return
+        }
         // アプリを離れたらポップアップ再生
         val isLeaveAppPopup = prefSetting.getBoolean("setting_leave_popup", false)
         // アプリを離れたらバックグラウンド再生

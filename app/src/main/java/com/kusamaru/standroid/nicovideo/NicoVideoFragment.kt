@@ -1081,7 +1081,7 @@ class NicoVideoFragment : Fragment(), MainActivityPlayerFragmentInterface {
     override fun onPause() {
         super.onPause()
         // 画面回転しても一時停止しない
-        if (!prefSetting.getBoolean("setting_nicovideo_screen_rotation_not_pause", false)) {
+        if (activity?.isInPictureInPictureMode != true && !prefSetting.getBoolean("setting_nicovideo_screen_rotation_not_pause", false)) {
             viewModel.playerIsPlaying.value = false
         }
         // コントローラー表示

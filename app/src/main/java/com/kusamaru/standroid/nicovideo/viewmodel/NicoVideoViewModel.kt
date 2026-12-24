@@ -696,7 +696,7 @@ class NicoVideoViewModel(application: Application, videoId: String? = null, isCa
         }
         // パース
         withContext(Dispatchers.Default) {
-            recommendList.postValue(nicoVideoRecommendAPI.parseVideoRecommend(recommendAPIResponse.body?.string()))
+            recommendList.postValue(ArrayList(com.kusamaru.standroid.nicovideo.NGTagFilter.filter(context, nicoVideoRecommendAPI.parseVideoRecommend(recommendAPIResponse.body?.string()))))
         }
     }
 
