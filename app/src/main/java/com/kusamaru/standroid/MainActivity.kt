@@ -323,7 +323,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun restoreBackgroundVideoPlayback() {
-        val handoffState = NicoVideoPlayServiceHandoff.state ?: return
+        val handoffState = NicoVideoPlayService.pauseForHandoff() ?: NicoVideoPlayServiceHandoff.state ?: return
         NicoVideoPlayServiceHandoff.clear()
         stopService(Intent(this, NicoVideoPlayService::class.java))
 
@@ -334,14 +334,14 @@ class MainActivity : AppCompatActivity() {
                 handoffVideoId = handoffState.videoId,
                 positionMs = handoffState.positionMs,
                 seek = { currentFragment.viewModel.playerSetSeekMs.value = it },
-                play = { currentFragment.viewModel.playerIsPlaying.value = true }
+                play = { currentFragment.setPipPlaying(true) }
             )
             is JCNicoVideoFragment -> restoreNicoVideoFragmentPlayback(
                 currentVideoId = currentFragment.viewModel.playingVideoId.value,
                 handoffVideoId = handoffState.videoId,
                 positionMs = handoffState.positionMs,
                 seek = { currentFragment.viewModel.playerSetSeekMs.value = it },
-                play = { currentFragment.viewModel.playerIsPlaying.value = true }
+                play = { currentFragment.setPipPlaying(true) }
             )
             else -> false
         }
@@ -1039,9 +1039,10 @@ class MainActivity : AppCompatActivity() {
                 }
                 // 動画
                 is NicoVideoFragment -> {
+                    val fragment = this
                     viewModel.nicoVideoData.value?.apply {
                         if (isLeaveAppBackground) {
-                            viewModel.playerIsPlaying.value = false
+                            fragment.setPipPlaying(false)
                         }
                         when {
                             isLeaveAppBackground -> startVideoPlayService(context = context, mode = "background", videoId = videoId, isCache = isCache, videoQuality = viewModel.currentVideoQuality, audioQuality = viewModel.currentAudioQuality, seek = viewModel.currentPosition)
@@ -1049,9 +1050,10 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 is JCNicoVideoFragment -> {
+                    val fragment = this
                     viewModel.nicoVideoData.value?.apply {
                         if (isLeaveAppBackground) {
-                            viewModel.playerIsPlaying.value = false
+                            fragment.setPipPlaying(false)
                         }
                         when {
                             isLeaveAppBackground -> startVideoPlayService(context = context, mode = "background", videoId = videoId, isCache = isCache, videoQuality = viewModel.currentVideoQuality, audioQuality = viewModel.currentAudioQuality, seek = viewModel.currentPosition)

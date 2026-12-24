@@ -87,6 +87,21 @@ object NicoVideoPlayServiceHandoff {
  * playlist       |Serialize([NicoVideoData])の配列| 連続再生する場合。連続再生の場合、video_idの動画から再生を始めます
  * */
 class NicoVideoPlayService : Service() {
+    companion object {
+        private var activeService: NicoVideoPlayService? = null
+
+        /** Pause synchronously before the activity resumes its player. */
+        fun pauseForHandoff(): NicoVideoPlayServiceHandoffState? {
+            return activeService?.pauseForReturn()
+        }
+    }
+
+    private fun pauseForReturn(): NicoVideoPlayServiceHandoffState? {
+        if (isPopupPlay() || !::exoPlayer.isInitialized) return null
+        updateBackgroundHandoffState(exoPlayer.currentPosition)
+        exoPlayer.playWhenReady = false
+        return NicoVideoPlayServiceHandoff.state
+    }
 
     // 通知ID
     private val NOTIFICAION_ID = 865
@@ -168,6 +183,7 @@ class NicoVideoPlayService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        activeService = this
         prefSetting = PreferenceManager.getDefaultSharedPreferences(this)
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -1142,6 +1158,7 @@ class NicoVideoPlayService : Service() {
     }
 
     override fun onDestroy() {
+        if (activeService === this) activeService = null
         super.onDestroy()
         if (isBroadcastReceiverRegistered) {
             unregisterReceiver(broadcastReceiver)

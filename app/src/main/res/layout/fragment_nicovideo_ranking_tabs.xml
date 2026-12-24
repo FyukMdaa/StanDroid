@@ -6,7 +6,7 @@
         <com.google.android.material.tabs.TabLayout android:id="@+id/ranking_tabs" android:layout_width="0dp"
             android:layout_weight="1" android:layout_height="wrap_content" app:tabMode="scrollable" />
         <ImageButton android:id="@+id/ranking_tabs_settings" android:layout_width="48dp" android:layout_height="48dp"
-            android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_outline_settings_24px"
+            android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_outline_settings_24px" android:tint="?attr/colorControlNormal"
             android:contentDescription="@string/ranking_tabs_settings" />
     </LinearLayout>
     <androidx.viewpager2.widget.ViewPager2 android:id="@+id/ranking_pager" android:layout_width="match_parent"
