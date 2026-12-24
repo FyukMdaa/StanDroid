@@ -47,8 +47,9 @@ class NicoVideoLikeHistoryFragment : Fragment() {
                 .setPositiveButton(R.string.play) { _, _ -> (activity as? MainActivity)?.setNicovideoFragment(entry.videoId) }
                 .setNeutralButton(R.string.delete) { _, _ ->
                     val app = requireContext().applicationContext
+                    val accountId = account
                     viewLifecycleOwner.lifecycleScope.launch {
-                        withContext(Dispatchers.IO) { LikeHistoryStore(app).use { it.remove(account, entry.videoId) } }
+                        withContext(Dispatchers.IO) { LikeHistoryStore(app).use { it.remove(accountId, entry.videoId) } }
                         load()
                     }
                 }
@@ -58,8 +59,9 @@ class NicoVideoLikeHistoryFragment : Fragment() {
     }
     private fun load() {
         val app = requireContext().applicationContext
+        val accountId = account
         viewLifecycleOwner.lifecycleScope.launch {
-            entries = withContext(Dispatchers.IO) { LikeHistoryStore(app).use { it.list(account) } }
+            entries = withContext(Dispatchers.IO) { LikeHistoryStore(app).use { it.list(accountId) } }
             empty.visibility = if (entries.isEmpty()) View.VISIBLE else View.GONE
             list.adapter = ArrayAdapter(requireContext(), android.R.layout.simple_list_item_1, entries.map { "${it.title}\n${it.videoId}" })
         }
