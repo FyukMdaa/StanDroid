@@ -59,7 +59,7 @@ class NicoVideoRankingTabsFragment : Fragment() {
         val dialog = AlertDialog.Builder(requireContext())
             .setTitle(R.string.ranking_tabs_settings)
             .setMultiChoiceItems(RankingCategories.names.toTypedArray(), checked) { _, index, selected -> checked[index] = selected }
-            .setPositiveButton(android.R.string.ok, null)
+            .setPositiveButton(R.string.order_tabs_next, null)
             .setNegativeButton(android.R.string.cancel, null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {

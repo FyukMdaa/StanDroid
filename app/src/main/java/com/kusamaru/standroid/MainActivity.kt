@@ -650,7 +650,7 @@ class MainActivity : AppCompatActivity() {
         val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
             .setTitle(R.string.main_navigation_customize)
             .setMultiChoiceItems(labels, checked) { _, which, selected -> checked[which] = selected }
-            .setPositiveButton(android.R.string.ok, null)
+            .setPositiveButton(R.string.order_tabs_next, null)
             .setNegativeButton(android.R.string.cancel, null)
             .create()
         dialog.setOnShowListener {
