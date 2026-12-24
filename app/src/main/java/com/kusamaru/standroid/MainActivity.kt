@@ -432,25 +432,25 @@ class MainActivity : AppCompatActivity() {
 
     // 番組一覧
     private fun showProgramListFragment() {
-        //ログイン情報があるかどうか
-        if (prefSetting.getString("mail", "")?.isNotEmpty() == true) {
+        // 保存済みセッションがあるかどうか
+        if (hasUserSession(this)) {
             setFragment(ProgramListFragment())
         } else {
             // ログイン画面へ切り替える
             setFragment(LoginFragment())
-            Toast.makeText(this, getString(R.string.mail_pass_error), Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.login_required), Toast.LENGTH_SHORT).show()
         }
     }
 
     // 動画一覧
     private fun showVideoListFragment() {
-        //ログイン情報があるかどうか
-        if (prefSetting.getString("mail", "")?.isNotEmpty() == true || isNotLoginMode(this)) {
+        // 保存済みセッションがあるかどうか
+        if (hasUserSession(this) || isNotLoginMode(this)) {
             setFragment(NicoVideoSelectFragment())
         } else {
             // ログイン画面へ切り替える
             setFragment(LoginFragment())
-            Toast.makeText(this, getString(R.string.mail_pass_error), Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.login_required), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -514,14 +514,14 @@ class MainActivity : AppCompatActivity() {
             nicoIDMatcher.find() -> {
                 // 生放送ID
                 val liveId = nicoIDMatcher.group()
-                if (hasMailPass(this)) {
+                if (hasUserSession(this)) {
                     setNicoliveFragment(liveId)
                 }
             }
             communityIDMatcher.find() -> {
                 // コミュID
                 val communityId = communityIDMatcher.group()
-                if (hasMailPass(this)) {
+                if (hasUserSession(this)) {
                     // エラー時
                     val errorHandler = CoroutineExceptionHandler { coroutineContext, throwable ->
                         showToast("${getString(R.string.error)}\n${throwable}")

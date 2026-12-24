@@ -6,6 +6,7 @@
     <string name="error">問題が発生しました。</string>
     <string name="connection">接続</string>
     <string name="successful">成功しました</string>
+    <string name="login_required">ログインしてください。</string>
     <string name="mail_pass_error">メールアドレス、パスワードの設定をしてください。</string>
     <string name="loading">取得中</string>
     <string name="gift_history">ギフト履歴</string>

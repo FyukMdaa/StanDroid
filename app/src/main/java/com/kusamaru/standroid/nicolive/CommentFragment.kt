@@ -201,15 +201,9 @@ class CommentFragment : Fragment(), MainActivityPlayerFragmentInterface {
         // なんかxmlが効かないので
         MotionLayoutTool.setMotionLayoutViewVisible(viewBinding.commentFragmentMotionLayout, R.id.include_nicolive_player_audio_only_text_view, View.GONE)
 
-        // ログイン情報がなければ終了
-        if (prefSetting.getString("mail", "")?.contains("") != false) {
-            usersession = prefSetting.getString("user_session", "") ?: ""
-            // ViewModel初期化
-            viewModel = ViewModelProvider(this, NicoLiveViewModelFactory(requireActivity().application, liveId, true)).get(NicoLiveViewModel::class.java)
-        } else {
-            showToast(getString(R.string.mail_pass_error))
-            finishFragment()
-        }
+        // セッションの検証・再ログインはViewModel側で行う。
+        usersession = prefSetting.getString("user_session", "") ?: ""
+        viewModel = ViewModelProvider(this, NicoLiveViewModelFactory(requireActivity().application, liveId, true)).get(NicoLiveViewModel::class.java)
 
         // 全画面再生時なら
         if (viewModel.isFullScreenMode) {

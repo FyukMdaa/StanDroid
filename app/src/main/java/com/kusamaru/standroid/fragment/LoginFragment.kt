@@ -9,6 +9,7 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.kusamaru.standroid.nicoapi.login.NicoWebLogin
 import com.kusamaru.standroid.R
+import com.kusamaru.standroid.MainActivity
 import com.kusamaru.standroid.databinding.FragmentLoginBinding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -33,6 +34,7 @@ class LoginFragment : Fragment() {
                 try {
                     if (NicoWebLogin.secureNicoLogin(requireContext(), force = true) != null) {
                         Toast.makeText(activity, getString(R.string.successful), Toast.LENGTH_SHORT).show()
+                        (activity as? MainActivity)?.viewBinding?.mainActivityBottomNavigationView?.selectedItemId = R.id.menu_nicovideo
                     }
                 } finally {
                     viewBinding.fragmentLoginButton.isEnabled = true

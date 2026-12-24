@@ -3,15 +3,10 @@ package com.kusamaru.standroid.tool
 import android.content.Context
 import androidx.preference.PreferenceManager
 
-/**
- * Preferenceからメール、パスワードがあるかを確認する関数。
- * @param context Context
- * @return メール、パスワードがあればtrue
- * */
-fun hasMailPass(context: Context?): Boolean {
+/** 保存済みセッションの有無。セッションの有効性はAPIへのアクセス時に確認する。 */
+fun hasUserSession(context: Context?): Boolean {
     val prefSetting = PreferenceManager.getDefaultSharedPreferences(context)
-    return prefSetting.getString("mail", "")
-        ?.isNotEmpty() == true && prefSetting.getString("password", "")?.isNotEmpty() == true
+    return !prefSetting.getString("user_session", null).isNullOrBlank()
 }
 
 /**

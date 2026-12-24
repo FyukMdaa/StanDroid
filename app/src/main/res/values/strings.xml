@@ -6,6 +6,7 @@
     <string name="error">There was a problem.</string>
     <string name="connection">Connection</string>
     <string name="successful">Successful</string>
+    <string name="login_required">Please sign in.</string>
     <string name="mail_pass_error">Please set your email address and password.</string>
     <string name="loading">Loading</string>
     <string name="gift_history">Gift History</string>
