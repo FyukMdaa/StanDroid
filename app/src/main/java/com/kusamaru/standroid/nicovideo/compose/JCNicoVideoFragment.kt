@@ -645,6 +645,34 @@ class JCNicoVideoFragment : PlayerBaseFragment() {
         )
     }
 
+    private var pipPlayerWidth = 0
+    private var pipPlayerHeight = 0
+    private var pipControllerVisibility = android.view.View.VISIBLE
+    private var pipCommentVisibility = android.view.View.VISIBLE
+
+    fun setSystemPipMode(enabled: Boolean) {
+        if (enabled) {
+            if (isMiniPlayerMode()) toDefaultPlayer()
+            pipPlayerWidth = fragmentPlayerFrameLayout.layoutParams.width
+            pipPlayerHeight = fragmentPlayerFrameLayout.layoutParams.height
+            pipControllerVisibility = nicovideoPlayerUIBinding.includeNicovideoPlayerComposeView.visibility
+            pipCommentVisibility = nicovideoPlayerUIBinding.includeNicovideoPlayerCommentCanvas.visibility
+            nicovideoPlayerUIBinding.includeNicovideoPlayerComposeView.visibility = android.view.View.GONE
+            nicovideoPlayerUIBinding.includeNicovideoPlayerCommentCanvas.visibility = android.view.View.GONE
+            fragmentPlayerFrameLayout.updateLayoutParams<android.widget.LinearLayout.LayoutParams> {
+                width = android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                height = android.view.ViewGroup.LayoutParams.MATCH_PARENT
+            }
+        } else {
+            nicovideoPlayerUIBinding.includeNicovideoPlayerComposeView.visibility = pipControllerVisibility
+            nicovideoPlayerUIBinding.includeNicovideoPlayerCommentCanvas.visibility = pipCommentVisibility
+            fragmentPlayerFrameLayout.updateLayoutParams<android.widget.LinearLayout.LayoutParams> {
+                width = pipPlayerWidth
+                height = pipPlayerHeight
+            }
+        }
+    }
+
     override fun onPause() {
         super.onPause()
         // 画面回転しても一時停止しない

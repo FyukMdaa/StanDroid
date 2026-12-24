@@ -57,7 +57,8 @@ class NicoVideoRankingViewModel(application: Application) : AndroidViewModel(app
             val responseString = response.body?.string() ?: return@launch
             val rawVideoList = nicoVideoRankingHTML.parseRankingVideo(responseString)
             if (rawVideoList != null) {
-                rankingVideoList.postValue(NGTagFilter.filter(context, NGUploaderTool.filterNGUploaderVideoId(context, rawVideoList)))
+                val videos = NGUploaderTool.filterNGUploaderVideoId(context, rawVideoList)
+                rankingVideoList.postValue(NGTagFilter.filter(context, videos) { rankingVideoList.postValue(it) })
                 rankingTagList.postValue(ArrayList(nicoVideoRankingHTML.parseRankingGenreTag(responseString)))
             } else {
                 showToast(context.getString(R.string.error))

@@ -583,14 +583,54 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private var pipMediaSession: android.support.v4.media.session.MediaSessionCompat? = null
+
+    private fun updatePipPlayback(playing: Boolean) {
+        pipMediaSession?.setPlaybackState(android.support.v4.media.session.PlaybackStateCompat.Builder()
+            .setActions(android.support.v4.media.session.PlaybackStateCompat.ACTION_PLAY or android.support.v4.media.session.PlaybackStateCompat.ACTION_PAUSE or android.support.v4.media.session.PlaybackStateCompat.ACTION_PLAY_PAUSE)
+            .setState(if (playing) android.support.v4.media.session.PlaybackStateCompat.STATE_PLAYING else android.support.v4.media.session.PlaybackStateCompat.STATE_PAUSED, android.support.v4.media.session.PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN, 1f).build())
+    }
+
+    private fun startPipMediaSession() {
+        pipMediaSession?.release()
+        pipMediaSession = android.support.v4.media.session.MediaSessionCompat(this, "StanDroidPiP").apply {
+            setCallback(object : android.support.v4.media.session.MediaSessionCompat.Callback() {
+                private fun setPlaying(playing: Boolean) {
+                    when (val fragment = supportFragmentManager.findFragmentById(R.id.main_activity_fragment_layout)) {
+                        is NicoVideoFragment -> fragment.viewModel.playerIsPlaying.value = playing
+                        is JCNicoVideoFragment -> fragment.viewModel.playerIsPlaying.value = playing
+                    }
+                    updatePipPlayback(playing)
+                }
+                override fun onPlay() = setPlaying(true)
+                override fun onPause() = setPlaying(false)
+            })
+            isActive = true
+        }
+        updatePipPlayback(true)
+    }
+
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        when (val player = supportFragmentManager.findFragmentById(R.id.main_activity_fragment_layout)) {
+            is NicoVideoFragment -> player.setSystemPipMode(isInPictureInPictureMode)
+            is JCNicoVideoFragment -> player.setSystemPipMode(isInPictureInPictureMode)
+        }
         viewBinding.activityMainToolBar.isVisible = !isInPictureInPictureMode
         if (isInPictureInPictureMode) {
             viewBinding.mainActivityBottomNavigationView.isVisible = false
+            startPipMediaSession()
         } else {
+            pipMediaSession?.release()
+            pipMediaSession = null
             setVisibilityBottomNav()
         }
+    }
+
+    override fun onDestroy() {
+        pipMediaSession?.release()
+        pipMediaSession = null
+        super.onDestroy()
     }
 
     /** アプリを離れたとき */
@@ -602,7 +642,7 @@ class MainActivity : AppCompatActivity() {
             is JCNicoVideoFragment -> player.viewModel.playerIsPlaying.value == true
             else -> false
         }
-        if (playing && prefSetting.getBoolean("setting_leave_pip", false) &&
+        if (playing && (prefSetting.getBoolean("setting_leave_pip", false) || prefSetting.getBoolean("setting_leave_popup", false)) &&
             packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
             if (enterPictureInPictureMode(android.app.PictureInPictureParams.Builder()
                     .setAspectRatio(android.util.Rational(16, 9)).build())) return

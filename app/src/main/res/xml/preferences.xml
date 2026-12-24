@@ -412,6 +412,13 @@
             android:key="nicovideo_ng_tags"
             android:title="非表示にするタグ"
             android:summary="ランキングと関連動画から除外するタグをカンマ区切りで入力します。検索結果には適用されません。" />
+        <ListPreference
+            android:key="nicovideo_ng_tags_mode"
+            android:title="タグの一致条件"
+            android:defaultValue="or"
+            android:entries="@array/ng_tag_mode_entries"
+            android:entryValues="@array/ng_tag_mode_values"
+            android:summary="%s" />
     </PreferenceCategory>
 
     <PreferenceCategory android:title="@string/leave_app">
@@ -432,7 +439,7 @@
             android:defaultValue="false"
             android:icon="@drawable/ic_popup_icon_black"
             android:key="setting_leave_popup"
-            android:summary="@string/leave_popup_description"
+            android:summary="動画はAndroid標準のピクチャー イン ピクチャー、生放送はポップアップで再生します。"
             android:title="@string/popup_player" />
     </PreferenceCategory>
 

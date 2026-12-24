@@ -87,4 +87,6 @@
         <item>-2400</item>
     </string-array>
 
+    <string-array name="ng_tag_mode_entries"><item>OR：いずれかのタグを含む動画を非表示</item><item>AND：すべてのタグを含む動画を非表示</item></string-array>
+    <string-array name="ng_tag_mode_values"><item>or</item><item>and</item></string-array>
 </resources>

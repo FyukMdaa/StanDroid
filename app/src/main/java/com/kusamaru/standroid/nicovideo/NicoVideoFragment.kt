@@ -1078,6 +1078,37 @@ class NicoVideoFragment : Fragment(), MainActivityPlayerFragmentInterface {
         }
     }
 
+    private var pipConstraints: androidx.constraintlayout.widget.ConstraintSet? = null
+    private var pipControlsVisibility = android.view.View.VISIBLE
+    private var pipCommentsVisibility = android.view.View.VISIBLE
+
+    fun setSystemPipMode(enabled: Boolean) {
+        val layout = viewBinding.fragmentNicovideoMotionLayout
+        if (enabled) {
+            pipConstraints = androidx.constraintlayout.widget.ConstraintSet().apply { clone(layout) }
+            pipControlsVisibility = viewBinding.fragmentNicovideoControlInclude.root.visibility
+            pipCommentsVisibility = viewBinding.fragmentNicovideoCommentCanvas.visibility
+            viewBinding.fragmentNicovideoControlInclude.root.visibility = android.view.View.GONE
+            viewBinding.fragmentNicovideoCommentCanvas.visibility = android.view.View.GONE
+            androidx.constraintlayout.widget.ConstraintSet().apply {
+                clone(layout)
+                clear(R.id.fragment_nicovideo_surface_view)
+                constrainWidth(R.id.fragment_nicovideo_surface_view, 0)
+                constrainHeight(R.id.fragment_nicovideo_surface_view, 0)
+                connect(R.id.fragment_nicovideo_surface_view, androidx.constraintlayout.widget.ConstraintSet.TOP, androidx.constraintlayout.widget.ConstraintSet.PARENT_ID, androidx.constraintlayout.widget.ConstraintSet.TOP)
+                connect(R.id.fragment_nicovideo_surface_view, androidx.constraintlayout.widget.ConstraintSet.BOTTOM, androidx.constraintlayout.widget.ConstraintSet.PARENT_ID, androidx.constraintlayout.widget.ConstraintSet.BOTTOM)
+                connect(R.id.fragment_nicovideo_surface_view, androidx.constraintlayout.widget.ConstraintSet.START, androidx.constraintlayout.widget.ConstraintSet.PARENT_ID, androidx.constraintlayout.widget.ConstraintSet.START)
+                connect(R.id.fragment_nicovideo_surface_view, androidx.constraintlayout.widget.ConstraintSet.END, androidx.constraintlayout.widget.ConstraintSet.PARENT_ID, androidx.constraintlayout.widget.ConstraintSet.END)
+                applyTo(layout)
+            }
+        } else {
+            pipConstraints?.applyTo(layout)
+            pipConstraints = null
+            viewBinding.fragmentNicovideoControlInclude.root.visibility = pipControlsVisibility
+            viewBinding.fragmentNicovideoCommentCanvas.visibility = pipCommentsVisibility
+        }
+    }
+
     override fun onPause() {
         super.onPause()
         // 画面回転しても一時停止しない
