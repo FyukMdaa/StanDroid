@@ -18,12 +18,18 @@
         android:summary="@string/setting_material_you_description"
         android:title="@string/setting_material_you_title" />
 
+    <Preference
+        android:key="main_navigation_settings"
+        android:icon="@drawable/ic_more_vert_24px"
+        android:title="@string/main_navigation_customize"
+        android:summary="@string/main_navigation_customize_hint" />
+
     <PreferenceCategory
         android:summary="@string/launch_setting_description"
         android:title="@string/launch_setting">
         <ListPreference
             android:layout_width="wrap_content"
-            android:defaultValue="live"
+            android:defaultValue="video"
             android:dialogTitle="@string/setting_launch_fragment_title"
             android:entries="@array/launch_fragment"
             android:entryValues="@array/launch_fragment_value"

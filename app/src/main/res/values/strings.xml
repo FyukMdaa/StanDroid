@@ -526,4 +526,10 @@ Sorry to trouble you, but please update the video information.\n
     <string name="web_login_confirm">Confirm sign-in</string>
     <string name="web_login_failed">Could not verify sign-in. Please open Login in the app and try again.</string>
     <string name="web_login_unsupported_page">This window supports Niconico email/phone sign-in and MFA only. External-provider sign-in is not supported.</string>
+    <string name="main_search_hint">Search, #tag, ID or URL</string>
+    <string name="main_search_submit">Search or open ID</string>
+    <string name="main_navigation_more">More</string>
+    <string name="main_navigation_customize">Customize bottom tabs</string>
+    <string name="main_navigation_customize_hint">Choose up to four items. All items remain available under More.</string>
+    <string name="main_navigation_invalid">Select between one and four items.</string>
 </resources>

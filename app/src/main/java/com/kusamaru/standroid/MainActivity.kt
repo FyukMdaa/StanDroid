@@ -8,6 +8,7 @@ import android.content.res.ColorStateList
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.View
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.net.toUri
@@ -136,34 +137,14 @@ class MainActivity : AppCompatActivity() {
 
         registerScreenLockReceiver()
 
-        // 画面切り替え
+        configureBottomNavigation()
         viewBinding.mainActivityBottomNavigationView.setOnNavigationItemSelectedListener { item ->
-            when (item.itemId) {
-                R.id.menu_login -> {
-                    if (isConnectionInternet(this)) {
-                        setFragment(LoginFragment())
-                    }
-                }
-                R.id.menu_community -> {
-                    if (isConnectionInternet(this)) {
-                        showProgramListFragment()
-                    }
-                }
-                R.id.menu_setting -> {
-                    // 自作ライブラリ https://github.com/takusan23/SearchPreferenceFragment
-                    val searchSettingsFragment = SettingsFragment()
-                    setFragment(searchSettingsFragment)
-                }
-                R.id.menu_nicovideo -> {
-                    if (isConnectionInternet(this)) {
-                        showVideoListFragment()
-                    }
-                }
-                R.id.menu_cache -> {
-                    setFragment(NicoVideoCacheFragment())
-                }
+            if (item.itemId == R.id.menu_more) {
+                showMoreMenu()
+                false
+            } else {
+                openNavigationDestination(item.itemId)
             }
-            true
         }
 
         // 画面回転時・・・はsavedInstanceStateがnull以外になる。これないと画面回転時にFragmentを再生成（2個目作成）するはめになりますよ！
@@ -172,23 +153,23 @@ class MainActivity : AppCompatActivity() {
             val isMobileDataShowCacheList = prefSetting.getBoolean("setting_mobile_data_show_cache", false)
             if (isMobileDataShowCacheList && isConnectionMobileDataInternet(this)) {
                 // キャッシュ表示
-                viewBinding.mainActivityBottomNavigationView.selectedItemId = R.id.menu_cache
+                selectNavigationDestination(R.id.menu_cache)
             } else {
                 // 起動時の画面
-                val launchFragmentName = prefSetting.getString("setting_launch_fragment", "live") ?: "live"
+                val launchFragmentName = prefSetting.getString("setting_launch_fragment", "video") ?: "video"
                 // selectedItemIdでsetOnNavigationItemSelectedListener{}呼ばれるって。はよいえ
                 when (launchFragmentName) {
-                    "live" -> viewBinding.mainActivityBottomNavigationView.selectedItemId = R.id.menu_community
-                    "video" -> viewBinding.mainActivityBottomNavigationView.selectedItemId = R.id.menu_nicovideo
-                    "cache" -> viewBinding.mainActivityBottomNavigationView.selectedItemId = R.id.menu_cache
+                    "live" -> selectNavigationDestination(R.id.menu_community)
+                    "video" -> selectNavigationDestination(R.id.menu_nicovideo)
+                    "cache" -> selectNavigationDestination(R.id.menu_cache)
                     "jk" -> setFragment(ProgramListFragment().apply { arguments = Bundle().apply { putInt("fragment", R.id.nicolive_program_list_menu_nicolive_jk) } })
                 }
             }
             // App Shortcutから起動
             when (intent?.getStringExtra("app_shortcut")) {
-                "nicolive" -> viewBinding.mainActivityBottomNavigationView.selectedItemId = R.id.menu_community
-                "nicovideo" -> viewBinding.mainActivityBottomNavigationView.selectedItemId = R.id.menu_nicovideo
-                "cache" -> viewBinding.mainActivityBottomNavigationView.selectedItemId = R.id.menu_cache
+                "nicolive" -> selectNavigationDestination(R.id.menu_community)
+                "nicovideo" -> selectNavigationDestination(R.id.menu_nicovideo)
+                "cache" -> selectNavigationDestination(R.id.menu_cache)
                 "jk" -> setFragment(ProgramListFragment().apply { arguments = Bundle().apply { putInt("fragment", R.id.nicolive_program_list_menu_nicolive_jk) } })
             }
         }
@@ -198,6 +179,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         pipTransitionPending = false
+        configureBottomNavigation()
         if (screenLockHandoff != null) restoreAfterUnlock() else restoreBackgroundVideoPlayback()
     }
 
@@ -518,6 +500,138 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private data class NavigationItem(val key: String, val id: Int, val title: Int, val icon: Int)
+
+    private val navigationItems = listOf(
+        NavigationItem("video", R.id.menu_nicovideo, R.string.nicovideo, R.drawable.video_icon),
+        NavigationItem("search", R.id.menu_search, R.string.serch, R.drawable.ic_24px),
+        NavigationItem("cache", R.id.menu_cache, R.string.cache, R.drawable.ic_cache_icon_list),
+        NavigationItem("live", R.id.menu_community, R.string.nicolive, R.drawable.live_icon),
+        NavigationItem("login", R.id.menu_login, R.string.login, R.drawable.ic_lock_outline_black_24dp),
+        NavigationItem("settings", R.id.menu_setting, R.string.setting, R.drawable.ic_outline_settings_24px)
+    )
+    private val defaultNavigationKeys = setOf("video", "search", "cache")
+    private var displayedNavigationKeys: Set<String>? = null
+
+    private fun configureBottomNavigation() {
+        val stored = prefSetting.getStringSet("main_navigation_items", defaultNavigationKeys) ?: defaultNavigationKeys
+        val keys = navigationItems.map { it.key }.filter { it in stored }.take(4).toSet().ifEmpty { defaultNavigationKeys }
+        if (displayedNavigationKeys == keys) return
+        val nav = viewBinding.mainActivityBottomNavigationView
+        val selected = nav.selectedItemId
+        val menu = nav.menu
+        menu.clear()
+        navigationItems.filter { it.key in keys }.forEachIndexed { index, item ->
+            menu.add(0, item.id, index, item.title).setIcon(item.icon)
+        }
+        menu.add(0, R.id.menu_more, 100, R.string.main_navigation_more).setIcon(R.drawable.ic_more_vert_24px)
+        (menu.findItem(selected) ?: menu.findItem(R.id.menu_more))?.isChecked = true
+        displayedNavigationKeys = keys.toSet()
+    }
+
+    fun selectNavigationDestination(id: Int) {
+        val nav = viewBinding.mainActivityBottomNavigationView
+        if (nav.menu.findItem(id) != null) {
+            nav.selectedItemId = id
+        } else if (openNavigationDestination(id)) {
+            nav.menu.findItem(R.id.menu_more)?.isChecked = true
+        }
+    }
+
+    private fun openNavigationDestination(id: Int): Boolean {
+        when (id) {
+            R.id.menu_login -> if (isConnectionInternet(this)) setFragment(LoginFragment()) else return false
+            R.id.menu_community -> if (isConnectionInternet(this)) showProgramListFragment() else return false
+            R.id.menu_setting -> setFragment(SettingsFragment())
+            R.id.menu_nicovideo -> if (isConnectionInternet(this)) showVideoListFragment() else return false
+            R.id.menu_search -> if (isConnectionInternet(this)) showVideoSearch(null, false) else return false
+            R.id.menu_cache -> setFragment(NicoVideoCacheFragment())
+            R.id.menu_nimado -> startActivity(Intent(this, NimadoActivity::class.java))
+            R.id.menu_navigation_settings -> showNavigationSettings()
+            else -> return false
+        }
+        return true
+    }
+
+    private fun showMoreMenu() {
+        val anchor = viewBinding.mainActivityBottomNavigationView.findViewById<View>(R.id.menu_more) ?: return
+        android.widget.PopupMenu(this, anchor).apply {
+            navigationItems.forEachIndexed { index, item -> menu.add(0, item.id, index, item.title) }
+            menu.add(0, R.id.menu_nimado, 100, R.string.nimado)
+            menu.add(0, R.id.menu_navigation_settings, 101, R.string.main_navigation_customize)
+            setOnMenuItemClickListener { item ->
+                if (item.itemId == R.id.menu_more) false else {
+                    if (viewBinding.mainActivityBottomNavigationView.menu.findItem(item.itemId) != null) {
+                        selectNavigationDestination(item.itemId)
+                        true
+                    } else {
+                        val opened = openNavigationDestination(item.itemId)
+                        if (opened && item.itemId != R.id.menu_navigation_settings && item.itemId != R.id.menu_nimado) {
+                            viewBinding.mainActivityBottomNavigationView.menu.findItem(R.id.menu_more)?.isChecked = true
+                        }
+                        opened
+                    }
+                }
+            }
+            show()
+        }
+    }
+
+    fun showNavigationSettings() {
+        val current = prefSetting.getStringSet("main_navigation_items", defaultNavigationKeys) ?: defaultNavigationKeys
+        val checked = BooleanArray(navigationItems.size) { navigationItems[it].key in current }
+        val labels = navigationItems.map { getString(it.title) }.toTypedArray()
+        val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(R.string.main_navigation_customize)
+            .setMultiChoiceItems(labels, checked) { _, which, selected -> checked[which] = selected }
+            .setPositiveButton(android.R.string.ok, null)
+            .setNegativeButton(android.R.string.cancel, null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val selected = navigationItems.indices.filter { checked[it] }.map { navigationItems[it].key }.toSet()
+                if (selected.size !in 1..4) {
+                    Toast.makeText(this, R.string.main_navigation_invalid, Toast.LENGTH_SHORT).show()
+                } else {
+                    prefSetting.edit().putStringSet("main_navigation_items", selected).apply()
+                    configureBottomNavigation()
+                    dialog.dismiss()
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showVideoSearch(query: String?, isTag: Boolean) {
+        if (!hasUserSession(this) && !isNotLoginMode(this)) {
+            setFragment(LoginFragment())
+            Toast.makeText(this, R.string.login_required, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val fragment = NicoVideoSelectFragment().apply {
+            arguments = Bundle().apply {
+                putBoolean("open_search", true)
+                query?.let { putString("search", it) }
+                putBoolean("search_is_tag", isTag)
+            }
+        }
+        setFragment(fragment, forceAdd = true)
+        val menu = viewBinding.mainActivityBottomNavigationView.menu
+        (menu.findItem(R.id.menu_search) ?: menu.findItem(R.id.menu_more))?.isChecked = true
+    }
+
+    private fun submitMainInput() {
+        val edit = viewBinding.activityMainContentIdEditText
+        when (val input = parseMainInput(edit.text.toString())) {
+            is MainInput.Content -> launchIdRegexPlay(input.value)
+            is MainInput.Search -> if (isConnectionInternet(this)) showVideoSearch(input.query, input.isTag)
+            MainInput.Empty -> if (isConnectionInternet(this)) showVideoSearch(null, false)
+        }
+        edit.clearFocus()
+        (getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
+            .hideSoftInputFromWindow(edit.windowToken, 0)
+    }
+
     // 新UIの説明出すボタン。「？」ボタン
     private fun initNewUIDescription() {
         viewBinding.mainActivityShowNewUiDescriptionImageView.setOnClickListener {
@@ -568,13 +682,12 @@ class MainActivity : AppCompatActivity() {
      * 生放送、番組ID入力画面
      * */
     private fun initIDInput() {
-        // Enter押したら再生する
-        viewBinding.activityMainContentIdEditText.setOnKeyListener { v, keyCode, event ->
-            // 二回呼ばれる対策
-            if (event.action == KeyEvent.ACTION_DOWN && keyCode == KeyEvent.KEYCODE_ENTER) {
-                launchIdRegexPlay(viewBinding.activityMainContentIdEditText.text.toString())
-            }
-            false
+        viewBinding.activityMainContentIdEditText.setOnEditorActionListener { _, actionId, event ->
+            if ((actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH && (event == null || event.action == KeyEvent.ACTION_UP)) ||
+                (event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_UP)) {
+                submitMainInput()
+                true
+            } else event?.keyCode == KeyEvent.KEYCODE_ENTER
         }
     }
 
@@ -592,7 +705,7 @@ class MainActivity : AppCompatActivity() {
         }
         viewBinding.activityMainConnectButton.setOnClickListener {
             // 画面切り替え
-            launchIdRegexPlay(viewBinding.activityMainContentIdEditText.text.toString())
+            submitMainInput()
         }
     }
 

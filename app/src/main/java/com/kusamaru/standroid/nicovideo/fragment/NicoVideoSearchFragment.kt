@@ -131,6 +131,13 @@ class NicoVideoSearchFragment : Fragment() {
         // サジェスト送信
         viewBinding.fragmentNicovideoSearchInput.addTextChangedListener { text -> viewModel.getSuggest(text.toString()) }
 
+        // Calls from the main search bar specify keyword or tag mode explicitly.
+        if (arguments?.containsKey("search_is_tag") == true) {
+            viewBinding.fragmentNicovideoSearchToggleGroup.check(
+                if (arguments?.getBoolean("search_is_tag") == true) R.id.fragment_nicovideo_search_tag_button
+                else R.id.fragment_nicovideo_search_word_button
+            )
+        }
         // argumentの値を使って検索。
         val searchText = arguments?.getString("search")
         if (searchText != null && searchText.isNotEmpty()) {

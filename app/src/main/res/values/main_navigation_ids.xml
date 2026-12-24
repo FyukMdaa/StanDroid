@@ -1,0 +1,6 @@
+<resources>
+    <item type="id" name="menu_search" />
+    <item type="id" name="menu_more" />
+    <item type="id" name="menu_nimado" />
+    <item type="id" name="menu_navigation_settings" />
+</resources>

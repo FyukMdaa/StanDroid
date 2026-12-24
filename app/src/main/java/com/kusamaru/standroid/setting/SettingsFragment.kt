@@ -65,6 +65,7 @@ class SettingsFragment : SearchPreferenceFragment() {
          * */
         onPreferenceClickFunc = { preference ->
             when (preference?.key) {
+                "main_navigation_settings" -> (activity as? com.kusamaru.standroid.MainActivity)?.showNavigationSettings()
                 "nicovideo_tag_rules" -> showTagRules()
                 "licence_preference" -> {
                     // ライセンス画面

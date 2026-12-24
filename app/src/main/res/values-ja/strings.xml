@@ -526,4 +526,10 @@
     <string name="web_login_confirm">ログイン完了を確認</string>
     <string name="web_login_failed">ログインを確認できませんでした。アプリのログイン画面から再度お試しください。</string>
     <string name="web_login_unsupported_page">この画面はニコニコのメール・電話番号ログインとMFAに対応します。外部サービスによるログインは対象外です。</string>
+    <string name="main_search_hint">検索・#タグ・動画ID・URL</string>
+    <string name="main_search_submit">検索またはIDを開く</string>
+    <string name="main_navigation_more">その他</string>
+    <string name="main_navigation_customize">下部タブをカスタマイズ</string>
+    <string name="main_navigation_customize_hint">最大4項目を選択できます。すべての項目は「その他」から開けます。</string>
+    <string name="main_navigation_invalid">1〜4項目を選択してください。</string>
 </resources>

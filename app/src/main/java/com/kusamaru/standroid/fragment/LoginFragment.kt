@@ -38,7 +38,7 @@ class LoginFragment : Fragment() {
                         // Wait until FragmentManager can safely commit the tab change.
                         viewLifecycleOwner.lifecycle.whenResumed {
                             Toast.makeText(requireContext(), getString(R.string.successful), Toast.LENGTH_SHORT).show()
-                            (activity as? MainActivity)?.viewBinding?.mainActivityBottomNavigationView?.selectedItemId = R.id.menu_nicovideo
+                            (activity as? MainActivity)?.selectNavigationDestination(R.id.menu_nicovideo)
                         }
                     }
                 } finally {

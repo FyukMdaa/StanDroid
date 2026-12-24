@@ -49,7 +49,16 @@ class NicoVideoSelectFragment : Fragment() {
             // とりあえずランキング
             if (savedInstanceState == null) {
                 // 画面回転時に回転前のFragmentをそのまま残しておくにはsavedInstanceStateがnullのときだけFragmentを生成する必要がある。
-                setFragment(NicoVideoRankingFragment())
+                if (arguments?.getBoolean("open_search") == true) {
+                    setFragment(NicoVideoSearchFragment().apply {
+                        arguments = Bundle().apply {
+                            this@NicoVideoSelectFragment.arguments?.getString("search")?.let { putString("search", it) }
+                            putBoolean("search_is_tag", this@NicoVideoSelectFragment.arguments?.getBoolean("search_is_tag") == true)
+                        }
+                    })
+                } else {
+                    setFragment(NicoVideoRankingFragment())
+                }
             }
         }
 
