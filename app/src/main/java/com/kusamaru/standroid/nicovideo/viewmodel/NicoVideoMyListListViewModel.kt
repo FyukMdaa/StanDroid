@@ -29,7 +29,7 @@ class NicoVideoMyListListViewModel(application: Application, private val myListI
     private val prefSetting = PreferenceManager.getDefaultSharedPreferences(context)
 
     /** ニコニコのログイン情報。ユーザーセッション */
-    private val userSession = prefSetting.getString("user_session", "") ?: ""
+    private val userSession get() = prefSetting.getString("user_session", "") ?: ""
 
     /** 動画一覧を送るLiveData */
     val nicoVideoDataListLiveData = MutableLiveData<ArrayList<NicoVideoData>>()
@@ -60,7 +60,7 @@ class NicoVideoMyListListViewModel(application: Application, private val myListI
                 var page = 1
                 do {
                     val response = if (myListId.isEmpty()) api.getToriaezuMyListList(userSession)
-                        else api.getOtherUserMyListItems(myListId, userSession, pageSize = 100, page = page)
+                        else api.getMyListDetail(myListId, userSession, isMe = isMe, pageSize = 100, page = page)
                     val body = response.use {
                         if (!it.isSuccessful) {
                             showToast("${getString(R.string.error)}\n${it.code}")

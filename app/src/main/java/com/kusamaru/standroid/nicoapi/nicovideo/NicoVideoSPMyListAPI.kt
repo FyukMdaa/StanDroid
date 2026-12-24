@@ -105,18 +105,12 @@ class NicoVideoSPMyListAPI {
      * @param userSession ユーザーセッション。多分なくても（空文字でも）叩けるけど一応。
      * @param pageSize 省略時100件取れます。
      * */
-    suspend fun getOtherUserMyListItems(id: String, userSession: String = "", pageSize: Int = 100, page: Int = 1) = withContext(Dispatchers.IO) {
-        //とりあえずマイリストと普通のマイリスト。
-        val url = "https://nvapi.nicovideo.jp/v2/mylists/$id?pageSize=$pageSize&page=$page"
-        val request = Request.Builder().apply {
-            header("Cookie", "user_session=${userSession}")
-            header("x-frontend-id", "6")
-            header("User-Agent", "Stan-Droid;@kusamaru_jp")
-            url(url)
-            get()
-        }.build()
-        okHttpClient.newCall(request).execute()
+    suspend fun getMyListDetail(id: String, userSession: String, isMe: Boolean, pageSize: Int = 100, page: Int = 1) = withContext(Dispatchers.IO) {
+        okHttpClient.newCall(buildMyListDetailRequest(id, userSession, isMe, pageSize, page)).execute()
     }
+
+    suspend fun getOtherUserMyListItems(id: String, userSession: String = "", pageSize: Int = 100, page: Int = 1) =
+        getMyListDetail(id, userSession, isMe = false, pageSize = pageSize, page = page)
 
     /**
      * マイリスト名を返す
@@ -309,4 +303,13 @@ class NicoVideoSPMyListAPI {
         return java.time.OffsetDateTime.parse(time).toInstant().toEpochMilli()
     }
 
+}
+/** The public endpoint rejects private lists even when the owner is logged in. */
+internal fun buildMyListDetailRequest(id: String, session: String, isMe: Boolean, pageSize: Int, page: Int): Request {
+    val path = if (isMe) "v1/users/me/mylists" else "v2/mylists"
+    val url = okhttp3.HttpUrl.Builder().scheme("https").host("nvapi.nicovideo.jp")
+        .addPathSegments(path).addPathSegment(id)
+        .addQueryParameter("pageSize", pageSize.toString()).addQueryParameter("page", page.toString()).build()
+    return Request.Builder().url(url).header("Cookie", "user_session=$session")
+        .header("x-frontend-id", "6").header("User-Agent", "Stan-Droid;@kusamaru_jp").get().build()
 }
