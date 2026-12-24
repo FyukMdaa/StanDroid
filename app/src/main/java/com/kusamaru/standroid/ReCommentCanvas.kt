@@ -26,7 +26,10 @@ class ReCommentCanvas(ctx: Context, attributeSet: AttributeSet?) : View(ctx, att
     private val prefSetting by lazy { PreferenceManager.getDefaultSharedPreferences(context) }
 
     /** 鯖からもらったコメント一覧。[initCommentList]経由で入れられます */
-    private var rawCommentList = arrayListOf<CommentJSONParse>()
+    @Volatile private var rawCommentList = arrayListOf<CommentJSONParse>()
+
+    private data class ArtFrame(val lines: List<String>, val commands: String, val startMs: Long, val durationMs: Long)
+    @Volatile private var artFrames: List<ArtFrame> = emptyList()
 
     /** 流す or 流れた コメント一覧 */
     private val drawNakaCommentList = arrayListOf<ReDrawCommentData>()
@@ -93,7 +96,7 @@ class ReCommentCanvas(ctx: Context, attributeSet: AttributeSet?) : View(ctx, att
     /**
      * この２つはコメントが重複しないようにするためのもの
      * */
-    private val drewedList = arrayListOf<Long>()
+    private val drewedList = Collections.synchronizedSet(mutableSetOf<String>())
     private var tmpPosition = 0L
 
     /** コメント表示時間 */
@@ -198,19 +201,12 @@ class ReCommentCanvas(ctx: Context, attributeSet: AttributeSet?) : View(ctx, att
                 tmpPosition = currentPositionSec
             }
             val drawList = rawCommentList.filter { commentJSONParse ->
-                (commentJSONParse.vpos.toLong() / 10L) == (currentVPos)
+                !CommentArt.isArt(commentJSONParse.comment, commentJSONParse.mail) &&
+                    (commentJSONParse.vpos.toLongOrNull()?.div(10L)) == currentVPos
             }
             drawList.forEach {
-                // 追加可能か（livedl等TSのコメントはコメントIDが無い？のでvposで代替する）
-                // なんかしらんけど負荷がかかりすぎるとここで ConcurrentModificationException 吐くので Array#toList() を使う
-                val isAddable = drewedList.toList()
-                    .none { id -> if (it.commentNo.isEmpty()) it.dateUsec.toLong() == id else it.commentNo.toLong() == id } // 条件に合わなければtrue
-                if (isAddable) {
-                    // コメントIDない場合はdate_usecで代替する
-                    drewedList.add(if (it.commentNo.isEmpty()) it.dateUsec.toLong() else it.commentNo.toLong())
-                    // コメント登録。
-                    drawComment(it, currentPos)
-                }
+                val key = CommentArt.key(it.fork, it.commentNo, it.userId, it.dateUsec, it.vpos, it.comment)
+                if (drewedList.add(key)) drawComment(it, currentPos)
             }
         }
         // Viewの大きさ決定版
@@ -229,8 +225,10 @@ class ReCommentCanvas(ctx: Context, attributeSet: AttributeSet?) : View(ctx, att
      * @param videoDurationMs 動画の長さ。ミリ秒で
      * */
     fun initCommentList(commentList: List<CommentJSONParse>, videoDurationMs: Long) {
-        if (videoDurationMs < 0 || commentList.isEmpty()) return
+        if (videoDurationMs < 0) return
         clearCommentList()
+        drewedList.clear()
+        if (commentList.isEmpty()) return
         // View#getWidth()が0返すのでpost
         post {
             thread {
@@ -246,7 +244,7 @@ class ReCommentCanvas(ctx: Context, attributeSet: AttributeSet?) : View(ctx, att
                 val deepCopyList = commentList.map { commentJSONParse -> commentJSONParse.deepCopy(commentJSONParse) }
                 deepCopyList.forEach { commentJSON ->
                     // 固定コメントは特に何もしない
-                    if (!checkUeComment(commentJSON.mail) && !commentJSON.mail.contains("shita")) {
+                    if (!CommentArt.isArt(commentJSON.comment, commentJSON.mail) && !checkUeComment(commentJSON.mail) && !commentJSON.mail.contains("shita")) {
                         // 大きさ計測
                         val fontSize = getCommandFontSize(commentJSON.mail).toInt()
                         // 画面外まではみ出るコメントは強制的にコメントキャンバスの幅に合わせる
@@ -268,7 +266,15 @@ class ReCommentCanvas(ctx: Context, attributeSet: AttributeSet?) : View(ctx, att
                         }
                     }
                 }
-                rawCommentList = deepCopyList as ArrayList<CommentJSONParse>
+                artFrames = deepCopyList.asSequence()
+                    .filter { CommentArt.isArt(it.comment, it.mail) }
+                    .mapNotNull { comment ->
+                        val start = comment.vpos.toLongOrNull()?.times(10L) ?: return@mapNotNull null
+                        val defaultDuration = if (checkUeComment(comment.mail) || comment.mail.contains("shita")) 3000L else 5000L
+                        ArtFrame(CommentArt.lines(comment.comment), comment.mail, start, CommentArt.durationMs(comment.mail, defaultDuration))
+                    }.toList()
+                rawCommentList = ArrayList(deepCopyList.filterNot { CommentArt.isArt(it.comment, it.mail) })
+                postInvalidate()
             }
         }
     }
@@ -280,7 +286,8 @@ class ReCommentCanvas(ctx: Context, attributeSet: AttributeSet?) : View(ctx, att
 
     /** コメント配列をクリアする */
     fun clearCommentList() {
-        rawCommentList.clear()
+        rawCommentList = arrayListOf()
+        artFrames = emptyList()
         drawNakaCommentList.clear()
         drawShitaCommentList.clear()
         drawUeCommentList.clear()
@@ -313,21 +320,18 @@ class ReCommentCanvas(ctx: Context, attributeSet: AttributeSet?) : View(ctx, att
             drawNakaCommentList.clear()
             drawUeCommentList.clear()
             drawShitaCommentList.clear()
+            drewedList.clear()
 
             // コメント表示時間さかのぼって描画
             repeat(commentDrawTime.roundToInt()) { sec ->
                 val currentPosSec = currentPos / 1000
                 val drawList = rawCommentList.filter { commentJSONParse ->
-                    (commentJSONParse.vpos.toLong() / 100L) == (currentPosSec - sec)
+                    !CommentArt.isArt(commentJSONParse.comment, commentJSONParse.mail) &&
+                        (commentJSONParse.vpos.toLongOrNull()?.div(100L)) == (currentPosSec - sec)
                 }
                 drawList.forEach { commentJSON ->
-                    // 追加可能か（livedl等TSのコメントはコメントIDが無い？のでvposで代替する）
-                    // なんかしらんけど負荷がかかりすぎるとここで ConcurrentModificationException 吐くので Array#toList() を使う
-                    val isAddable = drewedList.toList()
-                        .none { id -> if (commentJSON.commentNo.isEmpty()) commentJSON.dateUsec.toLong() == id else commentJSON.commentNo.toLong() == id } // 条件に合わなければtrue
-                    if (isAddable) {
-                        // コメントIDない場合はdate_usecで代替する
-                        drewedList.add(if (commentJSON.commentNo.isEmpty()) commentJSON.dateUsec.toLong() else commentJSON.commentNo.toLong())
+                    val key = CommentArt.key(commentJSON.fork, commentJSON.commentNo, commentJSON.userId, commentJSON.dateUsec, commentJSON.vpos, commentJSON.comment)
+                    if (drewedList.add(key)) {
                         // 大きさ計測
                         val fontSize = getCommandFontSize(commentJSON.mail).toInt()
                         // 画面外まではみ出るコメントは強制的にコメントキャンバスの幅に合わせる
@@ -355,6 +359,7 @@ class ReCommentCanvas(ctx: Context, attributeSet: AttributeSet?) : View(ctx, att
 
         // FPS算出
         onDrawFPSCounter()
+        drawCommentArt(canvas)
 
         // 中コメ
         for (reDrawCommentData in drawNakaCommentList.toList()) {
@@ -426,6 +431,51 @@ class ReCommentCanvas(ctx: Context, attributeSet: AttributeSet?) : View(ctx, att
         }
     }
 
+    /** Draw each multi-line comment as one timed, consistently aligned layer. */
+    private fun drawCommentArt(canvas: Canvas) {
+        if (prefSetting.getBoolean("nicovideo_comment_canvas_hide", false) || width <= 0 || height <= 0) return
+        val position = currentPos
+        for (frame in artFrames) {
+            if (!CommentArt.activeAt(position, frame.startMs, frame.durationMs)) continue
+            val lines = frame.lines
+            if (lines.isEmpty()) continue
+            val oldTypeface = paint.typeface
+            val oldBlackTypeface = blackPaint.typeface
+            val tokens = frame.commands.split(Regex("\\s+"))
+            val font = when {
+                tokens.contains("mincho") -> Typeface.create("serif", Typeface.NORMAL)
+                tokens.contains("gothic") -> Typeface.create("sans-serif", Typeface.NORMAL)
+                else -> typeFace ?: Typeface.DEFAULT
+            }
+            paint.typeface = font
+            blackPaint.typeface = font
+            // Use one font size and a shared left edge for every line in the block.
+            var size = min(getCommandFontSize(frame.commands), height.toFloat() / lines.size).coerceAtLeast(1f)
+            setCommandPaint(getColor(frame.commands), size)
+            var widest = lines.maxOfOrNull { paint.measureText(it) } ?: 0f
+            if (widest > width && widest > 0f) {
+                size = (size * width / widest).coerceAtLeast(1f)
+                setCommandPaint(getColor(frame.commands), size)
+                widest = lines.maxOfOrNull { paint.measureText(it) } ?: 0f
+            }
+            val fixed = checkUeComment(frame.commands) || tokens.contains("shita")
+            val elapsed = (position - frame.startMs).toFloat() / frame.durationMs
+            val x = if (fixed) (width - widest) / 2f else width - elapsed * (width + widest)
+            val blockHeight = size * lines.size
+            val top = if (tokens.contains("shita")) height - blockHeight else 0f
+            val baseline = -paint.fontMetrics.ascent
+            lines.forEachIndexed { index, line ->
+                if (line.isNotEmpty()) {
+                    val y = top + baseline + index * size
+                    canvas.drawText(line, x, y, blackPaint)
+                    canvas.drawText(line, x, y, paint)
+                }
+            }
+            paint.typeface = oldTypeface
+            blackPaint.typeface = oldBlackTypeface
+        }
+    }
+
     /** [onDraw]内で利用してください。FPSを数えます */
     private fun onDrawFPSCounter() {
         // 有効時のみ
@@ -448,34 +498,11 @@ class ReCommentCanvas(ctx: Context, attributeSet: AttributeSet?) : View(ctx, att
         // コメント消すのがオンになってたら帰るよ
         if (prefSetting.getBoolean("nicovideo_comment_canvas_hide", false) == true) { return }
 
-        val isUe = checkUeComment(commentJSONParse.mail)
-        val isShita = commentJSONParse.mail.contains("shita")
-        val commentList = commentJSONParse.comment.split("\n")
         when {
-            // うえ
-            isUe -> {
-                prevHeight = 0
-                commentList.forEach { comment ->
-                    commentJSONParse.comment = comment
-                    drawUeComment(commentJSONParse, videoPos)
-                }
-            }
-            // した
-            isShita -> {
-                prevHeight = 0
-                commentList.reversed().forEach { comment ->
-                    commentJSONParse.comment = comment
-                    drawShitaComment(commentJSONParse, videoPos)
-                }
-            }
-            // 通常
-            else -> {
-                prevHeight = 0
-                commentList.forEach { comment ->
-                    commentJSONParse.comment = comment
-                    drawNakaComment(commentJSONParse, videoPos, addPos, commentList.size > 1, commentList.size)
-                }
-            }
+            CommentArt.isArt(commentJSONParse.comment, commentJSONParse.mail) -> postInvalidate()
+            checkUeComment(commentJSONParse.mail) -> drawUeComment(commentJSONParse, videoPos)
+            commentJSONParse.mail.contains("shita") -> drawShitaComment(commentJSONParse, videoPos)
+            else -> drawNakaComment(commentJSONParse, videoPos, addPos)
         }
     }
 
@@ -775,7 +802,7 @@ class ReCommentCanvas(ctx: Context, attributeSet: AttributeSet?) : View(ctx, att
             // カラーコード直
             command.contains("#") -> {
                 // 正規表現で出す
-                return ("#.{6}?").toRegex().find(command)?.value ?: "#FFFFFF"
+                return Regex("#[0-9a-fA-F]{6}(?![0-9a-fA-F])").find(command)?.value ?: "#FFFFFF"
             }
             // その他
             else -> "#FFFFFF"

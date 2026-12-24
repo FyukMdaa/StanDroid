@@ -476,6 +476,13 @@ class NicoVideoFragment : Fragment(), MainActivityPlayerFragmentInterface {
 
     /** 動画のプログレスバーを動かす */
     private fun initVideoProgressBar() {
+        // Short comment-art frames need a finer clock than the 100 ms UI timer.
+        lifecycleScope.launch {
+            while (isActive) {
+                viewBinding.fragmentNicovideoCommentCanvas.currentPos = if (viewModel.isNotPlayVideoMode.value == false) exoPlayer.currentPosition else viewModel.playerCurrentPositionMs
+                delay(33)
+            }
+        }
         var tempTime = 0L
         // コルーチンでらくらく定期実行
         lifecycleScope.launch {
@@ -483,7 +490,6 @@ class NicoVideoFragment : Fragment(), MainActivityPlayerFragmentInterface {
                 delay(100)
 
                 // 再生時間をコメント描画Canvasへ入れ続ける
-                viewBinding.fragmentNicovideoCommentCanvas.currentPos = viewModel.playerCurrentPositionMs
                 viewBinding.fragmentNicovideoCommentCanvas.isPlaying = if (viewModel.isNotPlayVideoMode.value == false) {
                     exoPlayer.isPlaying
                 } else {

@@ -199,12 +199,18 @@ class JCNicoVideoFragment : PlayerBaseFragment() {
 
     /** コメントと経過時間を定期的に更新していく */
     private fun setTimer() {
+        // Short comment-art frames need a finer clock than the 100 ms UI timer.
+        lifecycleScope.launch {
+            while (isActive) {
+                nicovideoPlayerUIBinding.includeNicovideoPlayerCommentCanvas.currentPos = if (viewModel.isNotPlayVideoMode.value == false) exoPlayer.currentPosition else viewModel.playerCurrentPositionMs
+                delay(33)
+            }
+        }
         // 勝手に終了してくれるコルーチンコンテキスト
         lifecycleScope.launch {
             while (isActive) {
                 delay(100)
                 // 再生時間をコメント描画Canvasへ入れ続ける
-                nicovideoPlayerUIBinding.includeNicovideoPlayerCommentCanvas.currentPos = viewModel.playerCurrentPositionMs
                 // 再生中かどうか
                 nicovideoPlayerUIBinding.includeNicovideoPlayerCommentCanvas.isPlaying = if (viewModel.isNotPlayVideoMode.value == false) {
                     // 動画バッファー中かも？
