@@ -44,7 +44,9 @@ class NicoVideoRankingTabsFragment : Fragment() {
     private fun readGenres(): List<Int> {
         val prefs = PreferenceManager.getDefaultSharedPreferences(requireContext())
         val saved = prefs.getStringSet("ranking_favorite_genres", null)?.mapNotNull { it.toIntOrNull() }?.toSet() ?: RankingCategories.defaults
-        return RankingCategories.names.indices.filter { it in saved }.ifEmpty { RankingCategories.defaults.sorted() }
+        val valid = RankingCategories.names.indices.filter { it in saved }.ifEmpty { RankingCategories.defaults.sorted() }
+        val order = (prefs.getString("ranking_favorite_order", "") ?: "").split(',').mapNotNull { it.toIntOrNull() }
+        return com.kusamaru.standroid.ui.orderSelection(RankingCategories.names.indices.toList(), valid.toSet(), order, 8)
     }
 
     private fun attachTabs() {
@@ -65,16 +67,21 @@ class NicoVideoRankingTabsFragment : Fragment() {
                 if (selected.isEmpty() || selected.size > 8) {
                     Toast.makeText(context, R.string.ranking_tabs_limit, Toast.LENGTH_SHORT).show()
                 } else {
-                    PreferenceManager.getDefaultSharedPreferences(requireContext()).edit()
-                        .putStringSet("ranking_favorite_genres", selected.map { it.toString() }.toSet()).apply()
-                    val current = genres.getOrNull(binding.rankingPager.currentItem)
-                    genres = selected
-                    mediator?.detach()
-                    pagerAdapter.notifyDataSetChanged()
-                    attachTabs()
-                    val position = genres.indexOf(current).coerceAtLeast(0)
-                    binding.rankingPager.setCurrentItem(position, false)
                     dialog.dismiss()
+                    val initial = genres.filter { it in selected } + selected.filterNot { it in genres }
+                    com.kusamaru.standroid.ui.showReorderDialog(requireContext(), getString(R.string.order_tabs_title),
+                        initial.map { it.toString() to RankingCategories.names[it] }) { order ->
+                        val reordered = order.mapNotNull { it.toIntOrNull() }
+                        PreferenceManager.getDefaultSharedPreferences(requireContext()).edit()
+                            .putStringSet("ranking_favorite_genres", order.toSet())
+                            .putString("ranking_favorite_order", order.joinToString(",")).apply()
+                        val current = genres.getOrNull(binding.rankingPager.currentItem)
+                        genres = reordered
+                        mediator?.detach()
+                        pagerAdapter.notifyDataSetChanged()
+                        attachTabs()
+                        binding.rankingPager.setCurrentItem(genres.indexOf(current).coerceAtLeast(0), false)
+                    }
                 }
             }
         }

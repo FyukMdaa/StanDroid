@@ -147,10 +147,10 @@ class JCNicoVideoInfoFragment : Fragment() {
                                                 onLikeClick = {
                                                     if (isLiked.value) {
                                                         // いいね解除
-                                                        removeLike()
+                                                        viewModel.removeLike()
                                                     } else {
                                                         // いいね登録
-                                                        NicoVideoLikeBottomFragment().show(parentFragmentManager, "like")
+                                                        viewModel.postLike()
                                                     }
                                                 },
                                                 isOffline = viewModel.isOfflinePlay.value ?: false,

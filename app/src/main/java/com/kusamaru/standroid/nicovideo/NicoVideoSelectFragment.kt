@@ -39,6 +39,7 @@ class NicoVideoSelectFragment : Fragment() {
             "mylist" -> NicoVideoMyListFragment()
             "feed" -> NicoVideoNicoRepoFragment().apply { arguments = Bundle().apply { putBoolean("show_live", false); putBoolean("show_video", true) } }
             "history" -> NicoVideoHistoryFragment()
+            "likes" -> NicoVideoLikeHistoryFragment()
             "posts" -> NicoVideoUploadVideoFragment().apply { arguments = Bundle().apply { putBoolean("my", true) } }
             "account" -> NicoAccountFragment()
             else -> NicoVideoRankingTabsFragment()

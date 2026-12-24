@@ -23,7 +23,7 @@ fun NicoVideoLikeMessageScreen(nicoVideoViewModel: NicoVideoViewModel, onCloseCl
         val thanksMessage = nicoVideoViewModel.likeThanksMessageLiveData.observeAsState()
         val userData = nicoVideoViewModel.userDataLiveData.observeAsState()
         // お礼メッセージ表示
-        NicoVideoLikeThanksMessage(thanksMessage = thanksMessage.value!!)
+        NicoVideoLikeThanksMessage(thanksMessage = thanksMessage.value ?: "")
         // 真ん中に表示する
         Row(
             modifier = Modifier.padding(10.dp),
@@ -31,11 +31,9 @@ fun NicoVideoLikeMessageScreen(nicoVideoViewModel: NicoVideoViewModel, onCloseCl
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // ユーザー情報
-            NicoVideoLikeUser(
-                iconUrl = userData.value!!.largeIcon,
-                userName = userData.value!!.nickName,
-                modifier = Modifier.weight(1f)
-            )
+            userData.value?.let { user ->
+                NicoVideoLikeUser(iconUrl = user.largeIcon, userName = user.nickName, modifier = Modifier.weight(1f))
+            }
             // 閉じるボタン
             NicoVideoLikeCloseButton(onClick = { onCloseClick() })
         }

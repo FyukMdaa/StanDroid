@@ -11,6 +11,7 @@
         <item>@string/mylist</item>
         <item>@string/main_follow_feed</item>
         <item>@string/history</item>
+        <item>@string/like_history_title</item>
         <item>@string/post_video</item>
         <item>@string/mypage</item>
     </string-array>
@@ -24,6 +25,7 @@
         <item>mylist</item>
         <item>feed</item>
         <item>history</item>
+        <item>likes</item>
         <item>posts</item>
         <item>account</item>
     </string-array>

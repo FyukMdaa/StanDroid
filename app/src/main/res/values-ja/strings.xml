@@ -536,4 +536,11 @@
     <string name="ranking_tabs_settings">表示するランキング</string>
     <string name="ranking_tabs_limit">ランキングを1〜8個選択してください。</string>
     <string name="screen_lock_audio_title">画面オフ中の音声再生</string>
+    <string name="like_history_title">いいね履歴</string>
+    <string name="like_history_empty">この端末に保存されたいいねはありません。</string>
+    <string name="like_history_no_message">お礼メッセージは設定されていません。</string>
+    <string name="like_history_save_error">いいねは成功しましたが、履歴を保存できませんでした。</string>
+    <string name="order_tabs_title">タブの順番</string>
+    <string name="order_move_up">%1$s を上へ</string>
+    <string name="order_move_down">%1$s を下へ</string>
 </resources>

@@ -238,16 +238,11 @@ class JCNicoLiveInfoFragment : Fragment() {
 
     /** コミュをフォローする関数 */
     private fun requestCommunityFollow(communityId: String) {
-        (requireParentFragment() as? JCNicoLiveFragment)?.showSnackBar(getString(R.string.nicovideo_account_follow_message_message), getString(R.string.follow_count)) {
-            viewModel.requestCommunityFollow(communityId)
-        }
+        viewModel.requestCommunityFollow(communityId)
     }
 
-    /** コミュのフォローを解除する関数 */
     private fun requestRemoveCommunityFollow(communityId: String) {
-        (requireParentFragment() as? JCNicoLiveFragment)?.showSnackBar(getString(R.string.nicovideo_account_remove_follow_message), getString(R.string.nicovideo_account_remove_follow)) {
-            viewModel.requestRemoveCommunityFollow(communityId)
-        }
+        viewModel.requestRemoveCommunityFollow(communityId)
     }
 
     /** TS予約、解除を行う関数 */

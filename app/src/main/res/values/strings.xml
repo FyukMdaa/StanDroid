@@ -536,4 +536,11 @@ Sorry to trouble you, but please update the video information.\n
     <string name="ranking_tabs_settings">Choose ranking tabs</string>
     <string name="ranking_tabs_limit">Choose between one and eight rankings.</string>
     <string name="screen_lock_audio_title">Playing while screen is off</string>
+    <string name="like_history_title">Like history</string>
+    <string name="like_history_empty">No likes recorded on this device yet.</string>
+    <string name="like_history_no_message">No thank-you message was set.</string>
+    <string name="like_history_save_error">The like succeeded, but local history could not be saved.</string>
+    <string name="order_tabs_title">Order tabs</string>
+    <string name="order_move_up">Move %1$s up</string>
+    <string name="order_move_down">Move %1$s down</string>
 </resources>

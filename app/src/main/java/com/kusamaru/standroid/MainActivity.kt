@@ -166,6 +166,7 @@ class MainActivity : AppCompatActivity() {
                     "mylist" -> selectNavigationDestination(R.id.menu_mylist)
                     "feed" -> selectNavigationDestination(R.id.menu_feed)
                     "history" -> selectNavigationDestination(R.id.menu_video_history)
+                    "likes" -> selectNavigationDestination(R.id.menu_like_history)
                     "posts" -> selectNavigationDestination(R.id.menu_video_posts)
                     "account" -> selectNavigationDestination(R.id.menu_video_account)
                     "jk" -> setFragment(ProgramListFragment().apply { arguments = Bundle().apply { putInt("fragment", R.id.nicolive_program_list_menu_nicolive_jk) } })
@@ -556,6 +557,7 @@ class MainActivity : AppCompatActivity() {
         NavigationItem("mylist", R.id.menu_mylist, R.string.mylist, R.drawable.ic_folder_open_black_24dp),
         NavigationItem("feed", R.id.menu_feed, R.string.main_follow_feed, R.drawable.ic_outline_people_outline_24px),
         NavigationItem("history", R.id.menu_video_history, R.string.history, R.drawable.ic_history_24px),
+        NavigationItem("likes", R.id.menu_like_history, R.string.like_history_title, R.drawable.ic_history_24px),
         NavigationItem("posts", R.id.menu_video_posts, R.string.post_video, R.drawable.ic_cloud_upload_black_24dp),
         NavigationItem("account", R.id.menu_video_account, R.string.mypage, R.drawable.ic_outline_account_circle_24px),
         NavigationItem("live", R.id.menu_community, R.string.nicolive, R.drawable.live_icon),
@@ -563,22 +565,28 @@ class MainActivity : AppCompatActivity() {
         NavigationItem("settings", R.id.menu_setting, R.string.setting, R.drawable.ic_outline_settings_24px)
     )
     private val defaultNavigationKeys = setOf("video", "search", "cache")
-    private var displayedNavigationKeys: Set<String>? = null
+    private var displayedNavigationKeys: List<String>? = null
+
+    private fun orderedNavigationKeys(selected: Set<String>): List<String> {
+        val order = (prefSetting.getString("main_navigation_order", "") ?: "").split(',')
+        return com.kusamaru.standroid.ui.orderSelection(navigationItems.map { it.key }, selected, order, 4)
+    }
 
     private fun configureBottomNavigation() {
         val stored = prefSetting.getStringSet("main_navigation_items", defaultNavigationKeys) ?: defaultNavigationKeys
-        val keys = navigationItems.map { it.key }.filter { it in stored }.take(4).toSet().ifEmpty { defaultNavigationKeys }
+        val keys = orderedNavigationKeys(stored).ifEmpty { orderedNavigationKeys(defaultNavigationKeys) }
         if (displayedNavigationKeys == keys) return
         val nav = viewBinding.mainActivityBottomNavigationView
         val selected = nav.selectedItemId
         val menu = nav.menu
         menu.clear()
-        navigationItems.filter { it.key in keys }.forEachIndexed { index, item ->
+        keys.forEachIndexed { index, key ->
+            val item = navigationItems.first { it.key == key }
             menu.add(0, item.id, index, item.title).setIcon(item.icon)
         }
         menu.add(0, R.id.menu_more, 100, R.string.main_navigation_more).setIcon(R.drawable.ic_more_vert_24px)
         (menu.findItem(selected) ?: menu.findItem(R.id.menu_more))?.isChecked = true
-        displayedNavigationKeys = keys.toSet()
+        displayedNavigationKeys = keys
     }
 
     fun selectNavigationDestination(id: Int) {
@@ -601,6 +609,7 @@ class MainActivity : AppCompatActivity() {
             R.id.menu_mylist -> if (isConnectionInternet(this)) showVideoPage("mylist") else return false
             R.id.menu_feed -> if (isConnectionInternet(this)) showVideoPage("feed") else return false
             R.id.menu_video_history -> if (isConnectionInternet(this)) showVideoPage("history") else return false
+            R.id.menu_like_history -> showVideoPage("likes")
             R.id.menu_video_posts -> if (isConnectionInternet(this)) showVideoPage("posts") else return false
             R.id.menu_video_account -> if (isConnectionInternet(this)) showVideoPage("account") else return false
             R.id.menu_nimado -> startActivity(Intent(this, NimadoActivity::class.java))
@@ -650,9 +659,14 @@ class MainActivity : AppCompatActivity() {
                 if (selected.size !in 1..4) {
                     Toast.makeText(this, R.string.main_navigation_invalid, Toast.LENGTH_SHORT).show()
                 } else {
-                    prefSetting.edit().putStringSet("main_navigation_items", selected).apply()
-                    configureBottomNavigation()
+                    val ordered = orderedNavigationKeys(selected)
                     dialog.dismiss()
+                    com.kusamaru.standroid.ui.showReorderDialog(this, getString(R.string.order_tabs_title),
+                        ordered.map { key -> key to getString(navigationItems.first { it.key == key }.title) }) { order ->
+                        prefSetting.edit().putStringSet("main_navigation_items", selected)
+                            .putString("main_navigation_order", order.joinToString(",")).apply()
+                        configureBottomNavigation()
+                    }
                 }
             }
         }

@@ -272,16 +272,7 @@ class NicoVideoInfoFragment : Fragment() {
             }
             // いいね押したとき
             viewBinding.fragmentNicovideoInfoLikeChip.setOnClickListener {
-                if (viewModel.isLikedLiveData.value == true) {
-                    requireDevNicoVideoFragment().showSnackbar(getString(R.string.unlike), getString(R.string.torikesu)) {
-                        // いいね解除API叩く
-                        viewModel.removeLike()
-                    }
-                } else {
-                    // いいね開く
-                    val nicoVideoLikeBottomFragment = NicoVideoLikeBottomFragment()
-                    nicoVideoLikeBottomFragment.show(parentFragmentManager, "like")
-                }
+                if (viewModel.isLikedLiveData.value == true) viewModel.removeLike() else viewModel.postLike()
             }
         }
     }

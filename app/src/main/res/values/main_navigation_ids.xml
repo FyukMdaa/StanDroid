@@ -8,4 +8,5 @@
     <item type="id" name="menu_video_history" />
     <item type="id" name="menu_video_posts" />
     <item type="id" name="menu_video_account" />
+    <item type="id" name="menu_like_history" />
 </resources>
