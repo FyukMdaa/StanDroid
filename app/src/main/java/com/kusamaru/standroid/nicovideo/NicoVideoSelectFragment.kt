@@ -6,6 +6,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.fragment.app.Fragment
+import androidx.activity.addCallback
 import com.kusamaru.standroid.R
 import com.kusamaru.standroid.nicovideo.fragment.*
 
@@ -19,6 +20,13 @@ class NicoVideoSelectFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner) {
+            if (childFragmentManager.backStackEntryCount > 0) childFragmentManager.popBackStack()
+            else {
+                isEnabled = false
+                requireActivity().onBackPressedDispatcher.onBackPressed()
+            }
+        }
         if (savedInstanceState != null) return
         val page = arguments?.getString("page") ?: if (arguments?.getBoolean("open_search") == true) "search" else "video"
         val child = when (page) {

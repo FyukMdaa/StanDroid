@@ -98,22 +98,16 @@ class NicoVideoRankingFragment : Fragment() {
             }
         }
 
-        if (savedInstanceState == null) {
-            // しょかい
-            // 前回開いてたランキングを開く
-            val tabGenre = arguments?.getInt("genre_index", -1) ?: -1
-            val lastOpenGenre = RANKING_GENRE.getOrNull(tabGenre) ?: prefSetting.getString("nicovideo_ranking_genre", RANKING_GENRE[0])
-            viewBinding.fragmentNicovideoRankingGenreTextView.visibility = if (tabGenre >= 0) View.GONE else View.VISIBLE
-            val lastOpenTime = prefSetting.getString("nicovideo_ranking_time", RANKING_TIME[0])
-            // 配列の位置を探す
-            rankingGenrePos = RANKING_GENRE.indexOf(lastOpenGenre)
-            rankingTimePos = RANKING_TIME.indexOf(lastOpenTime)
-            // Chipに入れる
-            viewBinding.fragmentNicovideoRankingGenreTextView.text = lastOpenGenre
-            viewBinding.fragmentNicovideoRankingTimeTextView.text = lastOpenTime
-            // データ取得
-            getRanking()
-        }
+        // Restore each pager page's own genre even after the view is recreated.
+        val tabGenre = arguments?.getInt("genre_index", -1) ?: -1
+        val lastOpenGenre = RANKING_GENRE.getOrNull(tabGenre) ?: prefSetting.getString("nicovideo_ranking_genre", RANKING_GENRE[0])
+        val lastOpenTime = prefSetting.getString("nicovideo_ranking_time", RANKING_TIME[0])
+        rankingGenrePos = RANKING_GENRE.indexOf(lastOpenGenre).coerceAtLeast(0)
+        rankingTimePos = RANKING_TIME.indexOf(lastOpenTime).coerceAtLeast(0)
+        viewBinding.fragmentNicovideoRankingGenreTextView.text = RANKING_GENRE[rankingGenrePos]
+        viewBinding.fragmentNicovideoRankingTimeTextView.text = RANKING_TIME[rankingTimePos]
+        viewBinding.fragmentNicovideoRankingGenreTextView.visibility = if (tabGenre >= 0) View.GONE else View.VISIBLE
+        if (savedInstanceState == null) getRanking()
 
         // Swipe To Refresh
         viewBinding.fragmentVideoRankingSwipe.setOnRefreshListener {
