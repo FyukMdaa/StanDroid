@@ -231,7 +231,7 @@ class MainActivity : AppCompatActivity() {
         val power = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
         val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
         if (!screenOffEvent && power.isInteractive && !keyguard.isDeviceLocked) return false
-        if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return false
+        if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) && !isInPictureInPictureMode) return false
         val fragment = supportFragmentManager.findFragmentById(R.id.main_activity_fragment_layout)
         val vm = when (fragment) {
             is NicoVideoFragment -> fragment.viewModel
@@ -245,6 +245,8 @@ class MainActivity : AppCompatActivity() {
             if (vm.isPlayListMode.value == true) vm.playlistLiveData.value?.let { ArrayList(it) } else null
         )
         screenLockHandoff = handoff
+        NicoVideoPlayServiceHandoff.userStopped = false
+        NicoVideoPlayServiceHandoff.clear()
         try {
             startVideoPlayService(context = this, mode = "background", videoId = data.videoId,
                 isCache = data.isCache, seek = handoff.positionMs, videoQuality = vm.currentVideoQuality,
@@ -267,7 +269,7 @@ class MainActivity : AppCompatActivity() {
                 if (NicoVideoPlayServiceHandoff.state != null || NicoVideoPlayServiceHandoff.userStopped) break
                 delay(100)
             }
-            if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) || keyguard.isDeviceLocked) return@launch
+            if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) || !power.isInteractive || keyguard.isDeviceLocked) return@launch
             if (NicoVideoPlayServiceHandoff.userStopped) {
                 screenLockHandoff = null
                 NicoVideoPlayServiceHandoff.userStopped = false
