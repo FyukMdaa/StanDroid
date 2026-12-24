@@ -29,9 +29,8 @@ object NGTagFilter {
 
     suspend fun filter(context: Context, videos: List<NicoVideoData>, onUpdate: ((List<NicoVideoData>) -> Unit)? = null): List<NicoVideoData> = coroutineScope {
         val prefs = PreferenceManager.getDefaultSharedPreferences(context)
-        val blocked = (prefs.getString("nicovideo_ng_tags", "") ?: "")
-            .split(',', '\n', '、').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-        if (blocked.isEmpty()) return@coroutineScope videos
+        val rules = TagRules.load(prefs)
+        if (rules.none { !it.allow }) return@coroutineScope videos
         val requireAll = prefs.getString("nicovideo_ng_tags_mode", "or") == "and"
         val session = prefs.getString("user_session", "") ?: ""
         val visible = BooleanArray(videos.size)
@@ -60,7 +59,7 @@ object NGTagFilter {
                 }
                 mutex.lock()
                 try {
-                    visible[index] = tags == null || !isBlocked(tags, blocked, requireAll)
+                    visible[index] = tags == null || !TagRules.isBlocked(tags, rules, requireAll)
                     onUpdate?.invoke(videos.filterIndexed { i, _ -> visible[i] })
                 } finally {
                     mutex.unlock()

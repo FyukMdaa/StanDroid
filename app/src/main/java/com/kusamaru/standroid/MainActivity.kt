@@ -134,6 +134,8 @@ class MainActivity : AppCompatActivity() {
         // クラッシュレポート保存など
         initCrashReportGenerator()
 
+        registerScreenLockReceiver()
+
         // 画面切り替え
         viewBinding.mainActivityBottomNavigationView.setOnNavigationItemSelectedListener { item ->
             when (item.itemId) {
@@ -196,7 +198,86 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         pipTransitionPending = false
-        restoreBackgroundVideoPlayback()
+        if (screenLockHandoff != null) restoreAfterUnlock() else restoreBackgroundVideoPlayback()
+    }
+
+    private var screenLockHandoff: com.kusamaru.standroid.service.NicoVideoPlayServiceHandoffState? = null
+    private var unlockRestoreJob: Job? = null
+    private var lockReceiverRegistered = false
+    private val screenLockReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> tryStartScreenLockAudio(screenOffEvent = true)
+                Intent.ACTION_USER_PRESENT -> restoreAfterUnlock()
+            }
+        }
+    }
+
+    private fun registerScreenLockReceiver() {
+        val filter = android.content.IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(screenLockReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else registerReceiver(screenLockReceiver, filter)
+        lockReceiverRegistered = true
+    }
+
+    /** Start a foreground audio service only for a playing video while the screen is locked. */
+    fun tryStartScreenLockAudio(screenOffEvent: Boolean = false): Boolean {
+        if (!prefSetting.getBoolean("setting_screen_lock_audio", false)) return false
+        if (screenLockHandoff != null) return true
+        val power = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+        val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
+        if (!screenOffEvent && power.isInteractive && !keyguard.isDeviceLocked) return false
+        if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) return false
+        val fragment = supportFragmentManager.findFragmentById(R.id.main_activity_fragment_layout)
+        val vm = when (fragment) {
+            is NicoVideoFragment -> fragment.viewModel
+            is JCNicoVideoFragment -> fragment.viewModel
+            else -> return false
+        }
+        val data = vm.nicoVideoData.value ?: return false
+        if (vm.playerIsPlaying.value != true || vm.isNotPlayVideoMode.value == true) return false
+        val handoff = com.kusamaru.standroid.service.NicoVideoPlayServiceHandoffState(
+            data.videoId, data.isCache, vm.currentPosition,
+            if (vm.isPlayListMode.value == true) vm.playlistLiveData.value?.let { ArrayList(it) } else null
+        )
+        screenLockHandoff = handoff
+        try {
+            startVideoPlayService(context = this, mode = "background", videoId = data.videoId,
+                isCache = data.isCache, seek = handoff.positionMs, videoQuality = vm.currentVideoQuality,
+                audioQuality = vm.currentAudioQuality, playlist = handoff.playlist)
+            vm.playerIsPlaying.value = false
+            return true
+        } catch (e: RuntimeException) {
+            screenLockHandoff = null
+            return false
+        }
+    }
+
+    private fun restoreAfterUnlock() {
+        if (screenLockHandoff == null || unlockRestoreJob?.isActive == true) return
+        val power = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+        val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
+        if (!power.isInteractive || keyguard.isDeviceLocked || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return
+        unlockRestoreJob = lifecycleScope.launch {
+            for (attempt in 0 until 30) {
+                if (NicoVideoPlayServiceHandoff.state != null || NicoVideoPlayServiceHandoff.userStopped) break
+                delay(100)
+            }
+            if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) || keyguard.isDeviceLocked) return@launch
+            if (NicoVideoPlayServiceHandoff.userStopped) {
+                screenLockHandoff = null
+                NicoVideoPlayServiceHandoff.userStopped = false
+                return@launch
+            }
+            val fallback = screenLockHandoff ?: return@launch
+            if (NicoVideoPlayServiceHandoff.state == null) NicoVideoPlayServiceHandoff.state = fallback
+            screenLockHandoff = null
+            restoreBackgroundVideoPlayback()
+        }
     }
 
     override fun onStop() {
@@ -714,6 +795,9 @@ class MainActivity : AppCompatActivity() {
         pipMediaSession?.release()
         pipMediaSession = null
         unregisterPipControls()
+        unlockRestoreJob?.cancel()
+        if (lockReceiverRegistered) unregisterReceiver(screenLockReceiver)
+        lockReceiverRegistered = false
         super.onDestroy()
     }
 

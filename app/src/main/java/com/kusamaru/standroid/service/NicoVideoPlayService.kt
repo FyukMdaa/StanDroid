@@ -65,6 +65,7 @@ data class NicoVideoPlayServiceHandoffState(
 
 object NicoVideoPlayServiceHandoff {
     var state: NicoVideoPlayServiceHandoffState? = null
+    var userStopped = false
 
     fun clear() {
         state = null
@@ -174,6 +175,7 @@ class NicoVideoPlayService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        NicoVideoPlayServiceHandoff.userStopped = false
         playbackGeneration++
         val generation = playbackGeneration
         resetPlaybackStateForRestart()
@@ -190,6 +192,13 @@ class NicoVideoPlayService : Service() {
         playlist.clear()
         if (intent?.getSerializableExtra("playlist") != null) {
             playlist.addAll(intent.getSerializableExtra("playlist") as ArrayList<NicoVideoData>)
+        }
+
+        // Make the initial position available even while the stream is loading.
+        if (playMode == "background" && videoId.isNotEmpty()) {
+            NicoVideoPlayServiceHandoff.state = NicoVideoPlayServiceHandoffState(
+                videoId, isCache, seekMs, if (playlist.isEmpty()) null else ArrayList(playlist)
+            )
         }
 
         // ポップアップ再生ならプレイヤーを用意しておく
@@ -263,6 +272,8 @@ class NicoVideoPlayService : Service() {
     /** ExoPlayerを用意する */
     private fun initExoPlayer() {
         exoPlayer = ExoPlayer.Builder(this).build()
+        // Keep audio playback running when the display is off.
+        exoPlayer.setWakeMode(androidx.media3.common.C.WAKE_MODE_LOCAL)
         exoPlayer.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 super.onPlaybackStateChanged(state)
@@ -1109,6 +1120,7 @@ class NicoVideoPlayService : Service() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 when (intent?.action) {
                     "video_popup_close" -> {
+                        NicoVideoPlayServiceHandoff.userStopped = true
                         // 終了
                         this@NicoVideoPlayService.stopSelf()
                     }

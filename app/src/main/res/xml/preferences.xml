@@ -408,10 +408,10 @@
     </PreferenceCategory>
 
     <PreferenceCategory android:title="動画フィルター">
-        <EditTextPreference
-            android:key="nicovideo_ng_tags"
-            android:title="非表示にするタグ"
-            android:summary="ランキングと関連動画から除外するタグをカンマ区切りで入力します。検索結果には適用されません。" />
+        <Preference
+            android:key="nicovideo_tag_rules"
+            android:title="タグフィルターの一覧"
+            android:summary="NGタグと例外タグを追加・編集します。検索結果には適用されません。" />
         <ListPreference
             android:key="nicovideo_ng_tags_mode"
             android:title="タグの一致条件"
@@ -422,6 +422,11 @@
     </PreferenceCategory>
 
     <PreferenceCategory android:title="@string/leave_app">
+        <SwitchPreference
+            android:key="setting_screen_lock_audio"
+            android:defaultValue="false"
+            android:title="画面ロック中も動画の音声を再生"
+            android:summary="画面が消えると音声をバックグラウンドで再生し、ロック解除後に動画へ戻ります。" />
         <SwitchPreference
             android:key="setting_leave_pip"
             android:defaultValue="false"

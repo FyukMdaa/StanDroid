@@ -1102,6 +1102,7 @@ class NicoVideoFragment : Fragment(), MainActivityPlayerFragmentInterface {
 
     override fun onPause() {
         super.onPause()
+        (activity as? com.kusamaru.standroid.MainActivity)?.tryStartScreenLockAudio()
         // 画面回転しても一時停止しない
         if (activity?.isInPictureInPictureMode != true && (activity as? com.kusamaru.standroid.MainActivity)?.pipTransitionPending != true && !prefSetting.getBoolean("setting_nicovideo_screen_rotation_not_pause", false)) {
             viewModel.playerIsPlaying.value = false

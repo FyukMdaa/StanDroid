@@ -15,6 +15,8 @@ import com.google.android.material.appbar.AppBarLayout
 import io.github.takusan23.searchpreferencefragment.SearchPreferenceChildFragment
 import io.github.takusan23.searchpreferencefragment.SearchPreferenceFragment
 import com.kusamaru.standroid.R
+import com.kusamaru.standroid.nicovideo.TagRule
+import com.kusamaru.standroid.nicovideo.TagRules
 import com.kusamaru.standroid.activity.KonoApp
 import com.kusamaru.standroid.activity.LicenceActivity
 import com.kusamaru.standroid.fragment.DialogBottomSheet
@@ -63,6 +65,7 @@ class SettingsFragment : SearchPreferenceFragment() {
          * */
         onPreferenceClickFunc = { preference ->
             when (preference?.key) {
+                "nicovideo_tag_rules" -> showTagRules()
                 "licence_preference" -> {
                     // ライセンス画面
                     startActivity(Intent(context, LicenceActivity::class.java))
@@ -151,6 +154,73 @@ class SettingsFragment : SearchPreferenceFragment() {
                 }
             }
         }
+    }
+
+    private fun showTagRules() {
+        val prefs = PreferenceManager.getDefaultSharedPreferences(requireContext())
+        val rules = TagRules.load(prefs).toMutableList()
+        val labels = rules.map { rule ->
+            "${if (rule.allow) "例外" else "NG"}・${if (rule.partial) "部分一致" else "完全一致"}：${rule.text}"
+        }.toTypedArray()
+        val builder = androidx.appcompat.app.AlertDialog.Builder(requireContext())
+            .setTitle("タグフィルター")
+            .setPositiveButton("追加") { _, _ -> editTagRule(rules, null) }
+            .setNegativeButton(R.string.cancel, null)
+        if (rules.isEmpty()) builder.setMessage("タグがありません。追加ボタンから登録できます。")
+        else builder.setItems(labels) { _, index -> editTagRule(rules, index) }
+        builder.show()
+    }
+
+    private fun editTagRule(rules: MutableList<TagRule>, index: Int?) {
+        val context = requireContext()
+        val previous = index?.let { rules[it] }
+        val padding = (20 * resources.displayMetrics.density).toInt()
+        val layout = android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(padding, padding / 2, padding, 0)
+        }
+        val input = EditText(context).apply {
+            hint = "タグ名"
+            setSingleLine(true)
+            setText(previous?.text ?: "")
+        }
+        val kind = android.widget.Spinner(context).apply {
+            adapter = android.widget.ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, listOf("NG（非表示）", "例外（優先して表示）"))
+            setSelection(if (previous?.allow == true) 1 else 0)
+        }
+        val match = android.widget.Spinner(context).apply {
+            adapter = android.widget.ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, listOf("完全一致", "部分一致"))
+            setSelection(if (previous?.partial == true) 1 else 0)
+        }
+        layout.addView(input)
+        layout.addView(kind)
+        layout.addView(match)
+        val builder = androidx.appcompat.app.AlertDialog.Builder(context)
+            .setTitle(if (index == null) "タグを追加" else "タグを編集")
+            .setView(layout)
+            .setPositiveButton("保存", null)
+            .setNegativeButton(R.string.cancel) { _, _ -> showTagRules() }
+        if (index != null) builder.setNeutralButton("削除") { _, _ ->
+            rules.removeAt(index)
+            TagRules.save(PreferenceManager.getDefaultSharedPreferences(context), rules)
+            showTagRules()
+        }
+        val dialog = builder.create()
+        dialog.setOnShowListener {
+            dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val text = input.text.toString().trim()
+                if (text.isEmpty()) {
+                    input.error = "タグ名を入力してください"
+                } else {
+                    val rule = TagRule(text, allow = kind.selectedItemPosition == 1, partial = match.selectedItemPosition == 1)
+                    if (index == null) rules.add(rule) else rules[index] = rule
+                    TagRules.save(PreferenceManager.getDefaultSharedPreferences(context), rules)
+                    dialog.dismiss()
+                    showTagRules()
+                }
+            }
+        }
+        dialog.show()
     }
 
     /** 端末設定のアプリ設定画面へ飛ばす */
