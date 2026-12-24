@@ -639,7 +639,11 @@ class JCNicoVideoFragment : PlayerBaseFragment() {
     private var pipControllerVisibility = android.view.View.VISIBLE
     private var pipCommentVisibility = android.view.View.VISIBLE
 
+    private var systemPipActive = false
+
     fun setSystemPipMode(enabled: Boolean) {
+        if (enabled == systemPipActive) return
+        systemPipActive = enabled
         if (enabled) {
             if (isMiniPlayerMode()) toDefaultPlayer()
             pipPlayerWidth = fragmentPlayerFrameLayout.layoutParams.width

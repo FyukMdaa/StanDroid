@@ -1068,7 +1068,11 @@ class NicoVideoFragment : Fragment(), MainActivityPlayerFragmentInterface {
     private var pipControlsVisibility = android.view.View.VISIBLE
     private var pipCommentsVisibility = android.view.View.VISIBLE
 
+    private var systemPipActive = false
+
     fun setSystemPipMode(enabled: Boolean) {
+        if (enabled == systemPipActive) return
+        systemPipActive = enabled
         val layout = viewBinding.fragmentNicovideoMotionLayout
         if (enabled) {
             pipConstraints = androidx.constraintlayout.widget.ConstraintSet().apply { clone(layout) }
