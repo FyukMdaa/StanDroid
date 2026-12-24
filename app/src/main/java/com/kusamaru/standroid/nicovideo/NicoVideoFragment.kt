@@ -297,6 +297,7 @@ class NicoVideoFragment : Fragment(), MainActivityPlayerFragmentInterface {
     private fun initExoPlayerControlLiveData() {
         // 一時停止、再生になったとき
         viewModel.playerIsPlaying.observe(viewLifecycleOwner) { isPlaying ->
+            (activity as? com.kusamaru.standroid.MainActivity)?.updateVideoAutoPip(isPlaying)
             exoPlayer.playWhenReady = isPlaying
             val drawable = if (isPlaying) {
                 context?.getDrawable(R.drawable.ic_pause_black_24dp)
@@ -1064,10 +1065,11 @@ class NicoVideoFragment : Fragment(), MainActivityPlayerFragmentInterface {
         }
     }
 
-    private var pipConstraints: androidx.constraintlayout.widget.ConstraintSet? = null
-    private var pipControlsVisibility = android.view.View.VISIBLE
-    private var pipCommentsVisibility = android.view.View.VISIBLE
-
+    private var pipPreviousState = R.id.fragment_nicovideo_transition_start
+    private var pipPreviousStart = R.id.fragment_nicovideo_transition_start
+    private var pipPreviousEnd = R.id.fragment_nicovideo_transition_end
+    private var pipPreviousProgress = 0f
+    private var pipCommentsVisibility = View.VISIBLE
     private var systemPipActive = false
 
     fun setSystemPipMode(enabled: Boolean) {
@@ -1075,38 +1077,33 @@ class NicoVideoFragment : Fragment(), MainActivityPlayerFragmentInterface {
         systemPipActive = enabled
         val layout = viewBinding.fragmentNicovideoMotionLayout
         if (enabled) {
-            pipConstraints = androidx.constraintlayout.widget.ConstraintSet().apply { clone(layout) }
-            pipControlsVisibility = viewBinding.fragmentNicovideoControlInclude.root.visibility
+            pipPreviousState = layout.currentState
+            pipPreviousStart = layout.startState
+            pipPreviousEnd = layout.endState
+            pipPreviousProgress = layout.progress
             pipCommentsVisibility = viewBinding.fragmentNicovideoCommentCanvas.visibility
-            viewBinding.fragmentNicovideoControlInclude.root.visibility = android.view.View.GONE
-            viewBinding.fragmentNicovideoCommentCanvas.visibility = android.view.View.GONE
-            androidx.constraintlayout.widget.ConstraintSet().apply {
-                clone(layout)
-                clear(R.id.fragment_nicovideo_surface_view)
-                constrainWidth(R.id.fragment_nicovideo_surface_view, 0)
-                constrainHeight(R.id.fragment_nicovideo_surface_view, 0)
-                connect(R.id.fragment_nicovideo_surface_view, androidx.constraintlayout.widget.ConstraintSet.TOP, androidx.constraintlayout.widget.ConstraintSet.PARENT_ID, androidx.constraintlayout.widget.ConstraintSet.TOP)
-                connect(R.id.fragment_nicovideo_surface_view, androidx.constraintlayout.widget.ConstraintSet.BOTTOM, androidx.constraintlayout.widget.ConstraintSet.PARENT_ID, androidx.constraintlayout.widget.ConstraintSet.BOTTOM)
-                connect(R.id.fragment_nicovideo_surface_view, androidx.constraintlayout.widget.ConstraintSet.START, androidx.constraintlayout.widget.ConstraintSet.PARENT_ID, androidx.constraintlayout.widget.ConstraintSet.START)
-                connect(R.id.fragment_nicovideo_surface_view, androidx.constraintlayout.widget.ConstraintSet.END, androidx.constraintlayout.widget.ConstraintSet.PARENT_ID, androidx.constraintlayout.widget.ConstraintSet.END)
-                applyTo(layout)
-            }
-        } else {
-            pipConstraints?.applyTo(layout)
-            pipConstraints = null
-            viewBinding.fragmentNicovideoControlInclude.root.visibility = pipControlsVisibility
+            // A dedicated scene state keeps the surface and comment canvas in bounds.
+            layout.setState(R.id.fragment_nicovideo_transition_pip, -1, -1)
             viewBinding.fragmentNicovideoCommentCanvas.visibility = pipCommentsVisibility
+        } else if (pipPreviousState != View.NO_ID) {
+            layout.setState(pipPreviousState, -1, -1)
+        } else if (pipPreviousStart != View.NO_ID && pipPreviousEnd != View.NO_ID) {
+            layout.setTransition(pipPreviousStart, pipPreviousEnd)
+            layout.progress = pipPreviousProgress
         }
+        if (!enabled) viewBinding.fragmentNicovideoCommentCanvas.visibility = pipCommentsVisibility
     }
 
     override fun onPause() {
         super.onPause()
         // 画面回転しても一時停止しない
-        if (activity?.isInPictureInPictureMode != true && !prefSetting.getBoolean("setting_nicovideo_screen_rotation_not_pause", false)) {
+        if (activity?.isInPictureInPictureMode != true && (activity as? com.kusamaru.standroid.MainActivity)?.pipTransitionPending != true && !prefSetting.getBoolean("setting_nicovideo_screen_rotation_not_pause", false)) {
             viewModel.playerIsPlaying.value = false
         }
-        // コントローラー表示
-        viewBinding.fragmentNicovideoMotionlayoutParentFramelayout.onSwipeTargetViewClickFunc?.invoke(null)
+        // PiPではコントローラーを開かない。
+        if (!systemPipActive && activity?.isInPictureInPictureMode != true) {
+            viewBinding.fragmentNicovideoMotionlayoutParentFramelayout.onSwipeTargetViewClickFunc?.invoke(null)
+        }
         // キャッシュ再生の場合は位置を保存する
         if (viewModel.isOfflinePlay.value == true) {
             prefSetting.edit {
@@ -1118,6 +1115,7 @@ class NicoVideoFragment : Fragment(), MainActivityPlayerFragmentInterface {
     }
 
     override fun onDestroy() {
+        (activity as? com.kusamaru.standroid.MainActivity)?.updateVideoAutoPip(false)
         super.onDestroy()
         // 再生位置を保管。画面回転後LiveDataで受け取る
         viewModel.playerSetSeekMs.value = exoPlayer.currentPosition

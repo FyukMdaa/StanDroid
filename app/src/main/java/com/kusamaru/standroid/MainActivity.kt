@@ -195,7 +195,19 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        pipTransitionPending = false
         restoreBackgroundVideoPlayback()
+    }
+
+    override fun onStop() {
+        if (pipTransitionPending && !isInPictureInPictureMode) {
+            when (val player = supportFragmentManager.findFragmentById(R.id.main_activity_fragment_layout)) {
+                is NicoVideoFragment -> player.viewModel.playerIsPlaying.value = false
+                is JCNicoVideoFragment -> player.viewModel.playerIsPlaying.value = false
+            }
+            pipTransitionPending = false
+        }
+        super.onStop()
     }
 
     private fun restoreBackgroundVideoPlayback() {
@@ -564,7 +576,8 @@ class MainActivity : AppCompatActivity() {
      * */
     fun setVisibilityBottomNav() {
         val fragment = supportFragmentManager.findFragmentById(R.id.main_activity_fragment_layout)
-        viewBinding.mainActivityBottomNavigationView.isVisible = (fragment as? MainActivityPlayerFragmentInterface)?.isMiniPlayerMode() ?: true
+        viewBinding.mainActivityBottomNavigationView.isVisible = !isInPictureInPictureMode &&
+            ((fragment as? MainActivityPlayerFragmentInterface)?.isMiniPlayerMode() ?: true)
     }
 
     /**
@@ -584,6 +597,20 @@ class MainActivity : AppCompatActivity() {
     }
 
     private var pipMediaSession: android.support.v4.media.session.MediaSessionCompat? = null
+    var pipTransitionPending = false
+        private set
+    private var autoPipEnabled = false
+
+    /** Configure Android 12 gesture navigation before the user swipes home. */
+    fun updateVideoAutoPip(isPlaying: Boolean) {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) return
+        autoPipEnabled = isPlaying && (prefSetting.getBoolean("setting_leave_pip", false) ||
+            prefSetting.getBoolean("setting_leave_popup", false)) &&
+            packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)
+        setPictureInPictureParams(android.app.PictureInPictureParams.Builder()
+            .setAspectRatio(android.util.Rational(16, 9))
+            .setAutoEnterEnabled(autoPipEnabled).build())
+    }
 
     private fun updatePipPlayback(playing: Boolean) {
         pipMediaSession?.setPlaybackState(android.support.v4.media.session.PlaybackStateCompat.Builder()
@@ -612,6 +639,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        pipTransitionPending = false
         when (val player = supportFragmentManager.findFragmentById(R.id.main_activity_fragment_layout)) {
             is NicoVideoFragment -> player.setSystemPipMode(isInPictureInPictureMode)
             is JCNicoVideoFragment -> player.setSystemPipMode(isInPictureInPictureMode)
@@ -650,14 +678,19 @@ class MainActivity : AppCompatActivity() {
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         val player = supportFragmentManager.findFragmentById(R.id.main_activity_fragment_layout)
-        val playing = when (player) {
-            is NicoVideoFragment -> player.viewModel.playerIsPlaying.value == true
-            is JCNicoVideoFragment -> player.viewModel.playerIsPlaying.value == true
+        val hasVideo = when (player) {
+            is NicoVideoFragment -> player.viewModel.nicoVideoData.value != null
+            is JCNicoVideoFragment -> player.viewModel.nicoVideoData.value != null
             else -> false
         }
-        if (playing && (prefSetting.getBoolean("setting_leave_pip", false) || prefSetting.getBoolean("setting_leave_popup", false)) &&
-            packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
-            if (enterSystemVideoPip()) return
+        val wantsPip = prefSetting.getBoolean("setting_leave_pip", false) ||
+            prefSetting.getBoolean("setting_leave_popup", false)
+        if (hasVideo && wantsPip) {
+            pipTransitionPending = true
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S && autoPipEnabled) return
+            if (!enterSystemVideoPip()) pipTransitionPending = false
+            // A failed PiP request must not silently start the old overlay player.
+            return
         }
         // アプリを離れたらポップアップ再生
         val isLeaveAppPopup = prefSetting.getBoolean("setting_leave_popup", false)
@@ -684,22 +717,20 @@ class MainActivity : AppCompatActivity() {
                 // 動画
                 is NicoVideoFragment -> {
                     viewModel.nicoVideoData.value?.apply {
-                        if (isLeaveAppPopup || isLeaveAppBackground) {
+                        if (isLeaveAppBackground) {
                             viewModel.playerIsPlaying.value = false
                         }
                         when {
-                            isLeaveAppPopup -> startVideoPlayService(context = context, mode = "popup", videoId = videoId, isCache = isCache, videoQuality = viewModel.currentVideoQuality, audioQuality = viewModel.currentAudioQuality, seek = viewModel.currentPosition)
                             isLeaveAppBackground -> startVideoPlayService(context = context, mode = "background", videoId = videoId, isCache = isCache, videoQuality = viewModel.currentVideoQuality, audioQuality = viewModel.currentAudioQuality, seek = viewModel.currentPosition)
                         }
                     }
                 }
                 is JCNicoVideoFragment -> {
                     viewModel.nicoVideoData.value?.apply {
-                        if (isLeaveAppPopup || isLeaveAppBackground) {
+                        if (isLeaveAppBackground) {
                             viewModel.playerIsPlaying.value = false
                         }
                         when {
-                            isLeaveAppPopup -> startVideoPlayService(context = context, mode = "popup", videoId = videoId, isCache = isCache, videoQuality = viewModel.currentVideoQuality, audioQuality = viewModel.currentAudioQuality, seek = viewModel.currentPosition)
                             isLeaveAppBackground -> startVideoPlayService(context = context, mode = "background", videoId = videoId, isCache = isCache, videoQuality = viewModel.currentVideoQuality, audioQuality = viewModel.currentAudioQuality, seek = viewModel.currentPosition)
                         }
                     }

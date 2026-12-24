@@ -102,6 +102,21 @@
                 android:layout_marginEnd="8dp" />
     </ConstraintSet>
 
+    <!-- PiP is a distinct MotionLayout state so scene transitions cannot restore the full UI. -->
+    <ConstraintSet android:id="@+id/fragment_nicovideo_transition_pip"
+        app:deriveConstraintsFrom="@id/fragment_nicovideo_transition_start">
+        <Constraint android:id="@id/fragment_nicovideo_surface_view"
+            android:layout_width="0dp" android:layout_height="0dp"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toEndOf="parent" />
+        <Constraint android:id="@id/fragment_nicovideo_control_include"
+            android:visibility="gone" />
+        <Constraint android:id="@id/fragment_nicovideo_viewpager_parent"
+            android:visibility="gone" />
+    </ConstraintSet>
+
     <!-- ミニプレイヤーへの遷移 -->
     <Transition
             app:constraintSetEnd="@id/fragment_nicovideo_transition_end"

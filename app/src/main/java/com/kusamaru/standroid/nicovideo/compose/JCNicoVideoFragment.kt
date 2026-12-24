@@ -282,6 +282,7 @@ class JCNicoVideoFragment : PlayerBaseFragment() {
         }
         // 一時停止、再生になったとき
         viewModel.playerIsPlaying.observe(viewLifecycleOwner) { isPlaying ->
+            (activity as? com.kusamaru.standroid.MainActivity)?.updateVideoAutoPip(isPlaying)
             exoPlayer.playWhenReady = isPlaying
             nicovideoPlayerUIBinding.includeNicovideoPlayerCommentCanvas.isPlaying = isPlaying
         }
@@ -637,7 +638,8 @@ class JCNicoVideoFragment : PlayerBaseFragment() {
     private var pipPlayerWidth = 0
     private var pipPlayerHeight = 0
     private var pipControllerVisibility = android.view.View.VISIBLE
-    private var pipCommentVisibility = android.view.View.VISIBLE
+    private var pipCommentWidth = 0
+    private var pipCommentHeight = 0
 
     private var systemPipActive = false
 
@@ -649,16 +651,25 @@ class JCNicoVideoFragment : PlayerBaseFragment() {
             pipPlayerWidth = fragmentPlayerFrameLayout.layoutParams.width
             pipPlayerHeight = fragmentPlayerFrameLayout.layoutParams.height
             pipControllerVisibility = nicovideoPlayerUIBinding.includeNicovideoPlayerComposeView.visibility
-            pipCommentVisibility = nicovideoPlayerUIBinding.includeNicovideoPlayerCommentCanvas.visibility
+            val comments = nicovideoPlayerUIBinding.includeNicovideoPlayerCommentCanvas
+            pipCommentWidth = comments.layoutParams.width
+            pipCommentHeight = comments.layoutParams.height
+            // Match the video surface; keep the user's comment visibility setting.
+            comments.updateLayoutParams<androidx.constraintlayout.widget.ConstraintLayout.LayoutParams> {
+                width = 0
+                height = 0
+            }
             nicovideoPlayerUIBinding.includeNicovideoPlayerComposeView.visibility = android.view.View.GONE
-            nicovideoPlayerUIBinding.includeNicovideoPlayerCommentCanvas.visibility = android.view.View.GONE
             fragmentPlayerFrameLayout.updateLayoutParams<android.widget.LinearLayout.LayoutParams> {
                 width = android.view.ViewGroup.LayoutParams.MATCH_PARENT
                 height = android.view.ViewGroup.LayoutParams.MATCH_PARENT
             }
         } else {
             nicovideoPlayerUIBinding.includeNicovideoPlayerComposeView.visibility = pipControllerVisibility
-            nicovideoPlayerUIBinding.includeNicovideoPlayerCommentCanvas.visibility = pipCommentVisibility
+            nicovideoPlayerUIBinding.includeNicovideoPlayerCommentCanvas.updateLayoutParams<androidx.constraintlayout.widget.ConstraintLayout.LayoutParams> {
+                width = pipCommentWidth
+                height = pipCommentHeight
+            }
             fragmentPlayerFrameLayout.updateLayoutParams<android.widget.LinearLayout.LayoutParams> {
                 width = pipPlayerWidth
                 height = pipPlayerHeight
@@ -669,7 +680,7 @@ class JCNicoVideoFragment : PlayerBaseFragment() {
     override fun onPause() {
         super.onPause()
         // 画面回転しても一時停止しない
-        if (activity?.isInPictureInPictureMode != true && !prefSetting.getBoolean("setting_nicovideo_screen_rotation_not_pause", false)) {
+        if (activity?.isInPictureInPictureMode != true && (activity as? com.kusamaru.standroid.MainActivity)?.pipTransitionPending != true && !prefSetting.getBoolean("setting_nicovideo_screen_rotation_not_pause", false)) {
             viewModel.playerIsPlaying.value = false
         }
         // キャッシュ再生の場合は位置を保存する
@@ -681,6 +692,7 @@ class JCNicoVideoFragment : PlayerBaseFragment() {
     }
 
     override fun onDestroy() {
+        (activity as? com.kusamaru.standroid.MainActivity)?.updateVideoAutoPip(false)
         super.onDestroy()
         // 再生位置を保管。画面回転後LiveDataで受け取る
         viewModel.playerSetSeekMs.value = exoPlayer.currentPosition
