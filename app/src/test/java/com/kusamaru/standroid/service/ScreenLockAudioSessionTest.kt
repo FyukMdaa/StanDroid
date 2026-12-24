@@ -14,14 +14,19 @@ class ScreenLockAudioSessionTest {
         try {
             ScreenLockAudioSession.player = held
             ScreenLockAudioSession.ownerAttached = true
+            ScreenLockAudioSession.stoppedByUser = false
             assertFalse(ScreenLockAudioSession.detachOwner(another))
             assertTrue(ScreenLockAudioSession.ownerAttached)
             assertTrue(ScreenLockAudioSession.detachOwner(held))
             assertFalse(ScreenLockAudioSession.ownerAttached)
             assertSame(held, ScreenLockAudioSession.player)
+            ScreenLockAudioSession.stoppedByUser = true
+            assertFalse(ScreenLockAudioSession.detachOwner(held))
+            assertNull(ScreenLockAudioSession.player)
         } finally {
             ScreenLockAudioSession.player = null
             ScreenLockAudioSession.state = null
+            ScreenLockAudioSession.stoppedByUser = false
         }
     }
 }

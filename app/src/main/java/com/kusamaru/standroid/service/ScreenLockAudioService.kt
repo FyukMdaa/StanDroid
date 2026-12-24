@@ -22,6 +22,11 @@ object ScreenLockAudioSession {
     fun detachOwner(candidate: ExoPlayer): Boolean {
         if (player !== candidate) return false
         ownerAttached = false
+        if (stoppedByUser) {
+            player = null
+            state = null
+            return false
+        }
         return true
     }
 }
@@ -75,6 +80,11 @@ class ScreenLockAudioService : Service() {
                 player.release()
                 ScreenLockAudioSession.player = null
                 ScreenLockAudioSession.state = null
+            } else {
+                // A service stopped outside the normal unlock handoff must not
+                // leave an invisible player running without foreground support.
+                player.playWhenReady = false
+                ScreenLockAudioSession.stoppedByUser = true
             }
         }
         super.onDestroy()
