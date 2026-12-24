@@ -1094,6 +1094,12 @@ class NicoVideoFragment : Fragment(), MainActivityPlayerFragmentInterface {
         if (!enabled) viewBinding.fragmentNicovideoCommentCanvas.visibility = pipCommentsVisibility
     }
 
+    fun setPipPlaying(playing: Boolean) {
+        exoPlayer.playWhenReady = playing
+        viewBinding.fragmentNicovideoCommentCanvas.isPlaying = playing
+        viewModel.playerIsPlaying.value = playing
+    }
+
     override fun onPause() {
         super.onPause()
         // 画面回転しても一時停止しない

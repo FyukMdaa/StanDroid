@@ -600,41 +600,95 @@ class MainActivity : AppCompatActivity() {
     var pipTransitionPending = false
         private set
     private var autoPipEnabled = false
+    private val pipPlayAction by lazy { "$packageName.PIP_PLAY" }
+    private val pipPauseAction by lazy { "$packageName.PIP_PAUSE" }
+    private var pipReceiverRegistered = false
+    private val pipControlReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                pipPlayAction -> setPipPlaying(true)
+                pipPauseAction -> setPipPlaying(false)
+            }
+        }
+    }
+
+    private fun currentVideoPlaying(): Boolean = when (val player = supportFragmentManager.findFragmentById(R.id.main_activity_fragment_layout)) {
+        is NicoVideoFragment -> player.viewModel.playerIsPlaying.value == true
+        is JCNicoVideoFragment -> player.viewModel.playerIsPlaying.value == true
+        else -> false
+    }
+
+    private fun pipParams(playing: Boolean): android.app.PictureInPictureParams {
+        val title = getString(if (playing) R.string.pip_pause else R.string.play)
+        val intent = Intent(if (playing) pipPauseAction else pipPlayAction).setPackage(packageName)
+        val pendingIntent = android.app.PendingIntent.getBroadcast(this, if (playing) 1 else 2, intent,
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
+        val icon = android.graphics.drawable.Icon.createWithResource(this,
+            if (playing) R.drawable.ic_pip_pause else R.drawable.ic_pip_play)
+        val action = android.app.RemoteAction(icon, title, title, pendingIntent)
+        val builder = android.app.PictureInPictureParams.Builder()
+            .setAspectRatio(android.util.Rational(16, 9))
+            .setActions(listOf(action))
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            builder.setAutoEnterEnabled(autoPipEnabled)
+        }
+        return builder.build()
+    }
+
+    private fun setPipPlaying(playing: Boolean) {
+        when (val player = supportFragmentManager.findFragmentById(R.id.main_activity_fragment_layout)) {
+            is NicoVideoFragment -> player.setPipPlaying(playing)
+            is JCNicoVideoFragment -> player.setPipPlaying(playing)
+        }
+        updatePipPlayback(playing)
+    }
+
+    private fun unregisterPipControls() {
+        if (pipReceiverRegistered) {
+            unregisterReceiver(pipControlReceiver)
+            pipReceiverRegistered = false
+        }
+    }
 
     /** Configure Android 12 gesture navigation before the user swipes home. */
     fun updateVideoAutoPip(isPlaying: Boolean) {
-        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) return
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S ||
+            !packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
         autoPipEnabled = isPlaying && (prefSetting.getBoolean("setting_leave_pip", false) ||
             prefSetting.getBoolean("setting_leave_popup", false)) &&
             packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)
-        setPictureInPictureParams(android.app.PictureInPictureParams.Builder()
-            .setAspectRatio(android.util.Rational(16, 9))
-            .setAutoEnterEnabled(autoPipEnabled).build())
+        setPictureInPictureParams(pipParams(isPlaying))
     }
 
     private fun updatePipPlayback(playing: Boolean) {
         pipMediaSession?.setPlaybackState(android.support.v4.media.session.PlaybackStateCompat.Builder()
             .setActions(android.support.v4.media.session.PlaybackStateCompat.ACTION_PLAY or android.support.v4.media.session.PlaybackStateCompat.ACTION_PAUSE or android.support.v4.media.session.PlaybackStateCompat.ACTION_PLAY_PAUSE)
             .setState(if (playing) android.support.v4.media.session.PlaybackStateCompat.STATE_PLAYING else android.support.v4.media.session.PlaybackStateCompat.STATE_PAUSED, android.support.v4.media.session.PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN, 1f).build())
+        if (isInPictureInPictureMode) setPictureInPictureParams(pipParams(playing))
     }
 
     private fun startPipMediaSession() {
         pipMediaSession?.release()
+        if (!pipReceiverRegistered) {
+            val filter = android.content.IntentFilter().apply {
+                addAction(pipPlayAction)
+                addAction(pipPauseAction)
+            }
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(pipControlReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                registerReceiver(pipControlReceiver, filter)
+            }
+            pipReceiverRegistered = true
+        }
         pipMediaSession = android.support.v4.media.session.MediaSessionCompat(this, "StanDroidPiP").apply {
             setCallback(object : android.support.v4.media.session.MediaSessionCompat.Callback() {
-                private fun setPlaying(playing: Boolean) {
-                    when (val fragment = supportFragmentManager.findFragmentById(R.id.main_activity_fragment_layout)) {
-                        is NicoVideoFragment -> fragment.viewModel.playerIsPlaying.value = playing
-                        is JCNicoVideoFragment -> fragment.viewModel.playerIsPlaying.value = playing
-                    }
-                    updatePipPlayback(playing)
-                }
-                override fun onPlay() = setPlaying(true)
-                override fun onPause() = setPlaying(false)
+                override fun onPlay() = setPipPlaying(true)
+                override fun onPause() = setPipPlaying(false)
             })
             isActive = true
         }
-        updatePipPlayback(true)
+        updatePipPlayback(currentVideoPlaying())
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
@@ -651,6 +705,7 @@ class MainActivity : AppCompatActivity() {
         } else {
             pipMediaSession?.release()
             pipMediaSession = null
+            unregisterPipControls()
             setVisibilityBottomNav()
         }
     }
@@ -658,6 +713,7 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         pipMediaSession?.release()
         pipMediaSession = null
+        unregisterPipControls()
         super.onDestroy()
     }
 
@@ -667,8 +723,7 @@ class MainActivity : AppCompatActivity() {
             return false
         }
         return try {
-            enterPictureInPictureMode(android.app.PictureInPictureParams.Builder()
-                .setAspectRatio(android.util.Rational(16, 9)).build())
+            enterPictureInPictureMode(pipParams(currentVideoPlaying()))
         } catch (e: IllegalStateException) {
             false
         }

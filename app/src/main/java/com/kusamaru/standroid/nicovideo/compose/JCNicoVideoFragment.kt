@@ -677,6 +677,12 @@ class JCNicoVideoFragment : PlayerBaseFragment() {
         }
     }
 
+    fun setPipPlaying(playing: Boolean) {
+        exoPlayer.playWhenReady = playing
+        nicovideoPlayerUIBinding.includeNicovideoPlayerCommentCanvas.isPlaying = playing
+        viewModel.playerIsPlaying.value = playing
+    }
+
     override fun onPause() {
         super.onPause()
         // 画面回転しても一時停止しない

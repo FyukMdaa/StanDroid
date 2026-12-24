@@ -221,6 +221,7 @@
     <string name="video_id_copy">Copy video ID</string>
     <string name="video_id_copy_ok">Video ID copy</string>
     <string name="last_time_position_message">Play from the position you last saw</string>
+    <string name="pip_pause">Pause</string>
     <string name="play">Play</string>
     <string name="deprecated">Deprecated</string>
     <string name="popup_video_player">Video pop-up playback</string>

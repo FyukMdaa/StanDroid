@@ -221,6 +221,7 @@
     <string name="video_id_copy">動画IDをコピー</string>
     <string name="video_id_copy_ok">動画IDコピー</string>
     <string name="last_time_position_message">前回見た位置から再生する</string>
+    <string name="pip_pause">一時停止</string>
     <string name="play">再生</string>
     <string name="deprecated">非推奨の設定項目</string>
     <string name="popup_video_player">動画ポップアップ再生</string>
