@@ -36,13 +36,16 @@ internal fun showOrderedSelectionDialog(
     val adapter = object : RecyclerView.Adapter<RowHolder>() {
         override fun getItemCount() = ordered.size
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RowHolder {
-            val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            }
             fun control(symbol: String) = TextView(context).apply {
                 text = symbol; textSize = 22f; gravity = Gravity.CENTER
                 minimumWidth = dp(48); minimumHeight = dp(48)
             }
             val handle = control("☰")
-            val check = CheckBox(context)
+            val check = CheckBox(context).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
             val up = control("↑")
             val down = control("↓")
             row.addView(handle)

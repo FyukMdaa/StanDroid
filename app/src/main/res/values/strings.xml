@@ -549,8 +549,11 @@ Sorry to trouble you, but please update the video information.\n
     <string name="like_history_local">Saved on device</string>
     <string name="like_history_loading">Loading likes…</string>
     <string name="like_history_login">Sign in to load your NicoNico likes. Saved likes remain available below.</string>
-    <string name="like_history_explanation">NicoNico likes and saved history. Saved entries may include removed likes. Tap an item to view its message.</string>
+    <string name="like_history_explanation">NicoNico likes and saved history. Saved entries may include removed likes. Thank-you messages are shown below videos.</string>
     <string name="like_history_limited">NicoNico does not allow more history to be loaded. Previously saved history remains below.</string>
     <string name="like_history_load_error">Could not load NicoNico likes: %1$s. Saved history is shown below.</string>
     <string name="like_history_delete_local">Delete saved copy</string>
+    <string name="like_history_thumbnail">Video thumbnail</string>
+    <string name="like_history_menu">History options</string>
+    <string name="like_history_message_title">Thank-you message for your like</string>
 </resources>

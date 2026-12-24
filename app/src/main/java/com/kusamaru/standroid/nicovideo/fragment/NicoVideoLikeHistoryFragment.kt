@@ -4,17 +4,17 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.LinearLayout
-import android.widget.ListView
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.PreferenceManager
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.kusamaru.standroid.MainActivity
 import com.kusamaru.standroid.R
+import com.kusamaru.standroid.nicovideo.likes.LikeHistoryAdapter
 import com.kusamaru.standroid.nicovideo.likes.LikeHistoryApi
 import com.kusamaru.standroid.nicovideo.likes.LikeHistoryEntry
 import com.kusamaru.standroid.nicovideo.likes.LikeHistoryStore
@@ -24,7 +24,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class NicoVideoLikeHistoryFragment : Fragment() {
-    private lateinit var list: ListView
+    private lateinit var list: RecyclerView
+    private lateinit var adapter: LikeHistoryAdapter
     private lateinit var status: TextView
     private lateinit var refresh: Button
     private lateinit var next: Button
@@ -37,7 +38,18 @@ class NicoVideoLikeHistoryFragment : Fragment() {
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val context = requireContext()
-        list = ListView(context)
+        adapter = LikeHistoryAdapter(
+            onPlay = { entry -> (activity as? MainActivity)?.setNicovideoFragment(entry.videoId) },
+            onDelete = { entry ->
+                val app = requireContext().applicationContext
+                val accountId = account
+                viewLifecycleOwner.lifecycleScope.launch {
+                    withContext(Dispatchers.IO) { LikeHistoryStore(app).use { it.remove(accountId, entry.videoId) } }
+                    showLocal()
+                }
+            }
+        )
+        list = RecyclerView(context).apply { layoutManager = LinearLayoutManager(context); adapter = this@NicoVideoLikeHistoryFragment.adapter }
         status = TextView(context).apply { setPadding(24, 16, 24, 16) }
         refresh = Button(context).apply { setText(R.string.like_history_refresh) }
         next = Button(context).apply { setText(R.string.like_history_next); visibility = View.GONE }
@@ -51,21 +63,6 @@ class NicoVideoLikeHistoryFragment : Fragment() {
     }
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        list.setOnItemClickListener { _, _, index, _ ->
-            val entry = entries.getOrNull(index) ?: return@setOnItemClickListener
-            AlertDialog.Builder(requireContext()).setTitle(entry.title)
-                .setMessage(entry.message.ifBlank { getString(R.string.like_history_no_message) })
-                .setPositiveButton(R.string.play) { _, _ -> (activity as? MainActivity)?.setNicovideoFragment(entry.videoId) }
-                .setNeutralButton(R.string.like_history_delete_local) { _, _ ->
-                    val app = requireContext().applicationContext
-                    val accountId = account
-                    viewLifecycleOwner.lifecycleScope.launch {
-                        withContext(Dispatchers.IO) { LikeHistoryStore(app).use { it.remove(accountId, entry.videoId) } }
-                        showLocal()
-                    }
-                }
-                .setNegativeButton(R.string.close, null).show()
-        }
         refresh.setOnClickListener { fetch(reset = true) }
         next.setOnClickListener { fetch(reset = false) }
         fetch(reset = true)
@@ -75,10 +72,7 @@ class NicoVideoLikeHistoryFragment : Fragment() {
         val app = requireContext().applicationContext
         val accountId = account
         entries = withContext(Dispatchers.IO) { LikeHistoryStore(app).use { it.list(accountId) } }
-        list.adapter = ArrayAdapter(requireContext(), android.R.layout.simple_list_item_1, entries.map {
-            val origin = getString(if (it.videoId in remoteIds) R.string.like_history_remote else R.string.like_history_local)
-            "${it.title}\n${it.videoId} · $origin"
-        })
+        adapter.submit(entries, remoteIds)
     }
 
     private fun fetch(reset: Boolean) {

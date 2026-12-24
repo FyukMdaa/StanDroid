@@ -36,7 +36,15 @@ internal fun parseLikeHistory(json: String): LikeHistoryPage {
         val title = video.optString("title", "").takeUnless { it.isBlank() || it == "null" } ?: id
         val message = if (item.isNull("thanksMessage")) "" else item.optString("thanksMessage", "").takeUnless { it == "null" } ?: ""
         val time = try { OffsetDateTime.parse(item.optString("likedAt")).toInstant().toEpochMilli() } catch (_: Exception) { 0L }
-        entries.add(LikeHistoryEntry(id, title, message, time))
+        val thumbnail = video.optJSONObject("thumbnail")
+        val thumbnailUrl = listOf("largeUrl", "middleUrl", "url", "shortUrl", "short")
+            .mapNotNull { key -> thumbnail?.optString(key, "")?.takeUnless { it.isBlank() || it == "null" } }.firstOrNull().orEmpty()
+        val registeredAt = try { OffsetDateTime.parse(video.optString("registeredAt")).toInstant().toEpochMilli() } catch (_: Exception) { 0L }
+        val count = video.optJSONObject("count")
+        val details = LikeVideoDetails(thumbnailUrl, registeredAt, video.optLong("duration", -1),
+            count?.optLong("view", -1) ?: -1, count?.optLong("comment", -1) ?: -1,
+            count?.optLong("like", -1) ?: -1, count?.optLong("mylist", -1) ?: -1)
+        entries.add(LikeHistoryEntry(id, title, message, time, details))
     }
     val summary = data.getJSONObject("summary")
     return LikeHistoryPage(entries, summary.optBoolean("hasNext", false),

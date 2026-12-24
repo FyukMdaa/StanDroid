@@ -12,6 +12,7 @@ import androidx.preference.PreferenceManager
 import com.kusamaru.standroid.CommentJSONParse
 import com.kusamaru.standroid.R
 import com.kusamaru.standroid.nicovideo.likes.LikeHistoryStore
+import com.kusamaru.standroid.nicovideo.likes.LikeVideoDetails
 import com.kusamaru.standroid.nicovideo.likes.LikeHistoryEntry
 import com.kusamaru.standroid.nicovideo.likes.likeHistoryAccount
 import com.kusamaru.standroid.adapter.parcelable.TabLayoutData
@@ -836,7 +837,10 @@ class NicoVideoViewModel(application: Application, videoId: String? = null, isCa
             try {
                 withContext(Dispatchers.IO) {
                     LikeHistoryStore(context).use { store ->
-                        store.save(likeHistoryAccount(userSession), LikeHistoryEntry(videoId, video?.title ?: videoId, message, System.currentTimeMillis()))
+                        store.save(likeHistoryAccount(userSession), LikeHistoryEntry(videoId, video?.title ?: videoId, message, System.currentTimeMillis(),
+                            LikeVideoDetails(video?.thum.orEmpty(), video?.date ?: 0, video?.duration ?: -1,
+                                video?.viewCount?.toLongOrNull() ?: -1, video?.commentCount?.toLongOrNull() ?: -1,
+                                video?.likeCount?.toLong() ?: -1, video?.mylistCount?.toLongOrNull() ?: -1)))
                     }
                 }
             } catch (e: Exception) {

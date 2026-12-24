@@ -549,8 +549,11 @@
     <string name="like_history_local">端末に保存</string>
     <string name="like_history_loading">いいね履歴を取得中…</string>
     <string name="like_history_login">ニコニコの履歴を取得するにはログインしてください。端末に保存した履歴は下に表示します。</string>
-    <string name="like_history_explanation">ニコニコの履歴と端末の保存履歴です。保存履歴には解除済みのいいねも含まれます。タップするとお礼メッセージを確認できます。</string>
+    <string name="like_history_explanation">ニコニコの履歴と端末の保存履歴です。保存履歴には解除済みのいいねも含まれます。お礼メッセージは動画の下に表示します。</string>
     <string name="like_history_limited">ニコニコからこれ以上履歴を取得できません。取得済みの端末の保存履歴は引き続き表示します。</string>
     <string name="like_history_load_error">ニコニコの履歴を取得できませんでした: %1$s。端末の保存履歴を表示します。</string>
     <string name="like_history_delete_local">端末の保存を削除</string>
+    <string name="like_history_thumbnail">動画のサムネイル</string>
+    <string name="like_history_menu">履歴のメニュー</string>
+    <string name="like_history_message_title">「いいね！」へのお礼メッセージ</string>
 </resources>
