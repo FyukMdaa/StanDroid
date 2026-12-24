@@ -520,18 +520,7 @@ class JCNicoVideoFragment : PlayerBaseFragment() {
                                 isShowDrawComment.value = nicovideoPlayerUIBinding.includeNicovideoPlayerCommentCanvas.isVisible
                             },
                             onClickPopUpPlayer = {
-                                startVideoPlayService(
-                                    context = requireContext(),
-                                    mode = "popup",
-                                    videoId = videoData.value!!.videoId,
-                                    isCache = videoData.value!!.isCache,
-                                    seek = viewModel.currentPosition,
-                                    videoQuality = viewModel.currentVideoQuality,
-                                    audioQuality = viewModel.currentAudioQuality,
-                                    playlist = viewModel.playlistLiveData.value
-                                )
-                                // Fragment閉じる
-                                finishFragment()
+                                (activity as? com.kusamaru.standroid.MainActivity)?.enterSystemVideoPip()
                             },
                             onClickBackgroundPlayer = {
                                 startVideoPlayService(

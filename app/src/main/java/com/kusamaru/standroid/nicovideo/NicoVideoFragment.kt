@@ -752,21 +752,7 @@ class NicoVideoFragment : Fragment(), MainActivityPlayerFragmentInterface {
         }
         // ポップアップ/バッググラウンドなど
         viewBinding.fragmentNicovideoControlInclude.playerControlPopup.setOnClickListener {
-            // ポップアップ再生
-            viewModel.nicoVideoData.value?.let { data ->
-                startVideoPlayService(
-                    context = context,
-                    mode = "popup",
-                    videoId = data.videoId,
-                    isCache = data.isCache,
-                    videoQuality = viewModel.currentVideoQuality,
-                    audioQuality = viewModel.currentAudioQuality,
-                    playlist = viewModel.playlistLiveData.value,
-                    seek = viewModel.currentPosition
-                )
-                // Fragment閉じる
-                finishFragment()
-            }
+            (activity as? MainActivity)?.enterSystemVideoPip()
         }
         viewBinding.fragmentNicovideoControlInclude.playerControlBackground.setOnClickListener {
             // バッググラウンド再生

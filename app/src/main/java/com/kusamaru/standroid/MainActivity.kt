@@ -633,6 +633,19 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
+    fun enterSystemVideoPip(): Boolean {
+        if (!packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+            Toast.makeText(this, "この端末はピクチャー イン ピクチャーに対応していません", Toast.LENGTH_SHORT).show()
+            return false
+        }
+        return try {
+            enterPictureInPictureMode(android.app.PictureInPictureParams.Builder()
+                .setAspectRatio(android.util.Rational(16, 9)).build())
+        } catch (e: IllegalStateException) {
+            false
+        }
+    }
+
     /** アプリを離れたとき */
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
@@ -644,8 +657,7 @@ class MainActivity : AppCompatActivity() {
         }
         if (playing && (prefSetting.getBoolean("setting_leave_pip", false) || prefSetting.getBoolean("setting_leave_popup", false)) &&
             packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
-            if (enterPictureInPictureMode(android.app.PictureInPictureParams.Builder()
-                    .setAspectRatio(android.util.Rational(16, 9)).build())) return
+            if (enterSystemVideoPip()) return
         }
         // アプリを離れたらポップアップ再生
         val isLeaveAppPopup = prefSetting.getBoolean("setting_leave_popup", false)
