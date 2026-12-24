@@ -7,6 +7,7 @@ import android.view.ViewGroup
 import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.whenResumed
 import com.kusamaru.standroid.nicoapi.login.NicoWebLogin
 import com.kusamaru.standroid.R
 import com.kusamaru.standroid.MainActivity
@@ -33,8 +34,12 @@ class LoginFragment : Fragment() {
                 viewBinding.fragmentLoginButton.isEnabled = false
                 try {
                     if (NicoWebLogin.secureNicoLogin(requireContext(), force = true) != null) {
-                        Toast.makeText(activity, getString(R.string.successful), Toast.LENGTH_SHORT).show()
-                        (activity as? MainActivity)?.viewBinding?.mainActivityBottomNavigationView?.selectedItemId = R.id.menu_nicovideo
+                        // The login Activity can return its result before this Fragment resumes.
+                        // Wait until FragmentManager can safely commit the tab change.
+                        viewLifecycleOwner.lifecycle.whenResumed {
+                            Toast.makeText(requireContext(), getString(R.string.successful), Toast.LENGTH_SHORT).show()
+                            (activity as? MainActivity)?.viewBinding?.mainActivityBottomNavigationView?.selectedItemId = R.id.menu_nicovideo
+                        }
                     }
                 } finally {
                     viewBinding.fragmentLoginButton.isEnabled = true
