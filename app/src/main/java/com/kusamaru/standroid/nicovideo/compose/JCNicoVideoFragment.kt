@@ -683,6 +683,8 @@ class JCNicoVideoFragment : PlayerBaseFragment() {
         }
     }
 
+    fun screenLockPlayer(): androidx.media3.exoplayer.ExoPlayer = exoPlayer
+
     fun setPipPlaying(playing: Boolean) {
         exoPlayer.playWhenReady = playing
         nicovideoPlayerUIBinding.includeNicovideoPlayerCommentCanvas.isPlaying = playing
@@ -691,9 +693,10 @@ class JCNicoVideoFragment : PlayerBaseFragment() {
 
     override fun onPause() {
         super.onPause()
-        (activity as? com.kusamaru.standroid.MainActivity)?.tryStartScreenLockAudio()
+        val mainActivity = activity as? com.kusamaru.standroid.MainActivity
+        val keepForLock = mainActivity?.tryStartScreenLockAudio() == true || mainActivity?.armScreenLockAudio() == true
         // 画面回転しても一時停止しない
-        if (activity?.isInPictureInPictureMode != true && (activity as? com.kusamaru.standroid.MainActivity)?.pipTransitionPending != true && !prefSetting.getBoolean("setting_nicovideo_screen_rotation_not_pause", false)) {
+        if (!keepForLock && activity?.isInPictureInPictureMode != true && (activity as? com.kusamaru.standroid.MainActivity)?.pipTransitionPending != true && !prefSetting.getBoolean("setting_nicovideo_screen_rotation_not_pause", false)) {
             viewModel.playerIsPlaying.value = false
         }
         // キャッシュ再生の場合は位置を保存する
@@ -709,7 +712,7 @@ class JCNicoVideoFragment : PlayerBaseFragment() {
         super.onDestroy()
         // 再生位置を保管。画面回転後LiveDataで受け取る
         viewModel.playerSetSeekMs.value = exoPlayer.currentPosition
-        exoPlayer.release()
+        if (!com.kusamaru.standroid.service.ScreenLockAudioSession.detachOwner(exoPlayer)) exoPlayer.release()
         caffeineUnlock()
     }
 

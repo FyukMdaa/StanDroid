@@ -532,4 +532,8 @@ Sorry to trouble you, but please update the video information.\n
     <string name="main_navigation_customize">Customize bottom tabs</string>
     <string name="main_navigation_customize_hint">Choose up to four items. All items remain available under More.</string>
     <string name="main_navigation_invalid">Select between one and four items.</string>
+    <string name="main_follow_feed">Following</string>
+    <string name="ranking_tabs_settings">Choose ranking tabs</string>
+    <string name="ranking_tabs_limit">Choose between one and eight rankings.</string>
+    <string name="screen_lock_audio_title">Playing while screen is off</string>
 </resources>

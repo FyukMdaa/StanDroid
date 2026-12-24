@@ -1100,6 +1100,8 @@ class NicoVideoFragment : Fragment(), MainActivityPlayerFragmentInterface {
         if (!enabled) viewBinding.fragmentNicovideoCommentCanvas.visibility = pipCommentsVisibility
     }
 
+    fun screenLockPlayer(): androidx.media3.exoplayer.ExoPlayer = exoPlayer
+
     fun setPipPlaying(playing: Boolean) {
         exoPlayer.playWhenReady = playing
         viewBinding.fragmentNicovideoCommentCanvas.isPlaying = playing
@@ -1108,9 +1110,10 @@ class NicoVideoFragment : Fragment(), MainActivityPlayerFragmentInterface {
 
     override fun onPause() {
         super.onPause()
-        (activity as? com.kusamaru.standroid.MainActivity)?.tryStartScreenLockAudio()
+        val mainActivity = activity as? com.kusamaru.standroid.MainActivity
+        val keepForLock = mainActivity?.tryStartScreenLockAudio() == true || mainActivity?.armScreenLockAudio() == true
         // 画面回転しても一時停止しない
-        if (activity?.isInPictureInPictureMode != true && (activity as? com.kusamaru.standroid.MainActivity)?.pipTransitionPending != true && !prefSetting.getBoolean("setting_nicovideo_screen_rotation_not_pause", false)) {
+        if (!keepForLock && activity?.isInPictureInPictureMode != true && (activity as? com.kusamaru.standroid.MainActivity)?.pipTransitionPending != true && !prefSetting.getBoolean("setting_nicovideo_screen_rotation_not_pause", false)) {
             viewModel.playerIsPlaying.value = false
         }
         // PiPではコントローラーを開かない。
@@ -1132,7 +1135,7 @@ class NicoVideoFragment : Fragment(), MainActivityPlayerFragmentInterface {
         super.onDestroy()
         // 再生位置を保管。画面回転後LiveDataで受け取る
         viewModel.playerSetSeekMs.value = exoPlayer.currentPosition
-        exoPlayer.release()
+        if (!com.kusamaru.standroid.service.ScreenLockAudioSession.detachOwner(exoPlayer)) exoPlayer.release()
         // BottomNav表示
         (requireActivity() as? MainActivity)?.setVisibilityBottomNav()
         // 牛乳を飲んで状態異常を解除

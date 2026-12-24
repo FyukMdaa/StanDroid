@@ -162,6 +162,12 @@ class MainActivity : AppCompatActivity() {
                     "live" -> selectNavigationDestination(R.id.menu_community)
                     "video" -> selectNavigationDestination(R.id.menu_nicovideo)
                     "cache" -> selectNavigationDestination(R.id.menu_cache)
+                    "search" -> selectNavigationDestination(R.id.menu_search)
+                    "mylist" -> selectNavigationDestination(R.id.menu_mylist)
+                    "feed" -> selectNavigationDestination(R.id.menu_feed)
+                    "history" -> selectNavigationDestination(R.id.menu_video_history)
+                    "posts" -> selectNavigationDestination(R.id.menu_video_posts)
+                    "account" -> selectNavigationDestination(R.id.menu_video_account)
                     "jk" -> setFragment(ProgramListFragment().apply { arguments = Bundle().apply { putInt("fragment", R.id.nicolive_program_list_menu_nicolive_jk) } })
                 }
             }
@@ -179,12 +185,14 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         pipTransitionPending = false
+        screenLockArmed = false
+        userLeavingNormally = false
         configureBottomNavigation()
-        if (screenLockHandoff != null) restoreAfterUnlock() else restoreBackgroundVideoPlayback()
+        if (com.kusamaru.standroid.service.ScreenLockAudioSession.player != null) restoreAfterUnlock() else restoreBackgroundVideoPlayback()
     }
 
-    private var screenLockHandoff: com.kusamaru.standroid.service.NicoVideoPlayServiceHandoffState? = null
-    private var unlockRestoreJob: Job? = null
+    private var screenLockArmed = false
+    private var userLeavingNormally = false
     private var lockReceiverRegistered = false
     private val screenLockReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -200,72 +208,111 @@ class MainActivity : AppCompatActivity() {
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_USER_PRESENT)
         }
-        if (android.os.Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(screenLockReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else registerReceiver(screenLockReceiver, filter)
+        if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(screenLockReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        else registerReceiver(screenLockReceiver, filter)
         lockReceiverRegistered = true
     }
 
-    /** Start a foreground audio service only for a playing video while the screen is locked. */
+    /** Keep the existing ExoPlayer: there is never a second audio stream to synchronize. */
     fun tryStartScreenLockAudio(screenOffEvent: Boolean = false): Boolean {
         if (!prefSetting.getBoolean("setting_screen_lock_audio", false)) return false
-        if (screenLockHandoff != null) return true
+        if (com.kusamaru.standroid.service.ScreenLockAudioSession.player != null) return true
         val power = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
         val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
         if (!screenOffEvent && power.isInteractive && !keyguard.isDeviceLocked) return false
-        if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) && !isInPictureInPictureMode) return false
+        if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) && !isInPictureInPictureMode && !screenLockArmed) return false
         val fragment = supportFragmentManager.findFragmentById(R.id.main_activity_fragment_layout)
         val vm = when (fragment) {
             is NicoVideoFragment -> fragment.viewModel
             is JCNicoVideoFragment -> fragment.viewModel
             else -> return false
         }
+        val player = when (fragment) {
+            is NicoVideoFragment -> fragment.screenLockPlayer()
+            is JCNicoVideoFragment -> fragment.screenLockPlayer()
+            else -> return false
+        }
         val data = vm.nicoVideoData.value ?: return false
-        if (vm.playerIsPlaying.value != true || vm.isNotPlayVideoMode.value == true) return false
-        val handoff = com.kusamaru.standroid.service.NicoVideoPlayServiceHandoffState(
-            data.videoId, data.isCache, vm.currentPosition,
+        if (!player.playWhenReady || vm.isNotPlayVideoMode.value == true) return false
+        val session = com.kusamaru.standroid.service.ScreenLockAudioSession
+        session.player = player
+        session.ownerAttached = true
+        session.stoppedByUser = false
+        session.state = com.kusamaru.standroid.service.NicoVideoPlayServiceHandoffState(
+            data.videoId, data.isCache, player.currentPosition,
             if (vm.isPlayListMode.value == true) vm.playlistLiveData.value?.let { ArrayList(it) } else null
         )
-        screenLockHandoff = handoff
-        NicoVideoPlayServiceHandoff.userStopped = false
-        NicoVideoPlayServiceHandoff.clear()
-        try {
-            startVideoPlayService(context = this, mode = "background", videoId = data.videoId,
-                isCache = data.isCache, seek = handoff.positionMs, videoQuality = vm.currentVideoQuality,
-                audioQuality = vm.currentAudioQuality, playlist = handoff.playlist)
-            vm.playerIsPlaying.value = false
-            return true
+        return try {
+            startForegroundService(Intent(this, com.kusamaru.standroid.service.ScreenLockAudioService::class.java))
+            screenLockArmed = false
+            true
         } catch (e: RuntimeException) {
-            screenLockHandoff = null
-            return false
+            session.player = null
+            session.state = null
+            false
         }
     }
 
+    /** ACTION_SCREEN_OFF may arrive just after onPause; delay a normal pause briefly. */
+    fun armScreenLockAudio(): Boolean {
+        if (!prefSetting.getBoolean("setting_screen_lock_audio", false) || userLeavingNormally || pipTransitionPending) return false
+        val fragment = supportFragmentManager.findFragmentById(R.id.main_activity_fragment_layout)
+        val playing = when (fragment) {
+            is NicoVideoFragment -> fragment.screenLockPlayer().playWhenReady
+            is JCNicoVideoFragment -> fragment.screenLockPlayer().playWhenReady
+            else -> false
+        }
+        if (!playing) return false
+        screenLockArmed = true
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            if (screenLockArmed && com.kusamaru.standroid.service.ScreenLockAudioSession.player == null &&
+                !isInPictureInPictureMode && !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                when (val current = supportFragmentManager.findFragmentById(R.id.main_activity_fragment_layout)) {
+                    is NicoVideoFragment -> current.setPipPlaying(false)
+                    is JCNicoVideoFragment -> current.setPipPlaying(false)
+                }
+            }
+            screenLockArmed = false
+        }, 1000L)
+        return true
+    }
+
     private fun restoreAfterUnlock() {
-        if (screenLockHandoff == null || unlockRestoreJob?.isActive == true) return
+        val session = com.kusamaru.standroid.service.ScreenLockAudioSession
+        val player = session.player ?: return
         val power = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
         val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
         if (!power.isInteractive || keyguard.isDeviceLocked || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return
-        unlockRestoreJob = lifecycleScope.launch {
-            for (attempt in 0 until 30) {
-                if (NicoVideoPlayServiceHandoff.state != null || NicoVideoPlayServiceHandoff.userStopped) break
-                delay(100)
+        val fragment = supportFragmentManager.findFragmentById(R.id.main_activity_fragment_layout)
+        val samePlayer = when (fragment) {
+            is NicoVideoFragment -> fragment.screenLockPlayer() === player
+            is JCNicoVideoFragment -> fragment.screenLockPlayer() === player
+            else -> false
+        }
+        val state = session.state
+        val position = player.currentPosition
+        val playing = player.playWhenReady && !session.stoppedByUser
+        session.player = null
+        session.state = null
+        stopService(Intent(this, com.kusamaru.standroid.service.ScreenLockAudioService::class.java))
+        player.setWakeMode(androidx.media3.common.C.WAKE_MODE_NONE)
+        if (samePlayer) {
+            when (fragment) {
+                is NicoVideoFragment -> fragment.setPipPlaying(playing)
+                is JCNicoVideoFragment -> fragment.setPipPlaying(playing)
             }
-            if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) || !power.isInteractive || keyguard.isDeviceLocked) return@launch
-            if (NicoVideoPlayServiceHandoff.userStopped) {
-                screenLockHandoff = null
-                NicoVideoPlayServiceHandoff.userStopped = false
-                return@launch
+        } else {
+            player.playWhenReady = false
+            player.release()
+            if (playing && state != null) {
+                setNicovideoFragment(state.videoId, isCache = state.isCache, _videoList = state.playlist,
+                    startPos = (position / 1000L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
             }
-            val fallback = screenLockHandoff ?: return@launch
-            if (NicoVideoPlayServiceHandoff.state == null) NicoVideoPlayServiceHandoff.state = fallback
-            screenLockHandoff = null
-            restoreBackgroundVideoPlayback()
         }
     }
 
     override fun onStop() {
-        if (pipTransitionPending && !isInPictureInPictureMode) {
+        if (pipTransitionPending && !isInPictureInPictureMode && com.kusamaru.standroid.service.ScreenLockAudioSession.player == null) {
             when (val player = supportFragmentManager.findFragmentById(R.id.main_activity_fragment_layout)) {
                 is NicoVideoFragment -> player.viewModel.playerIsPlaying.value = false
                 is JCNicoVideoFragment -> player.viewModel.playerIsPlaying.value = false
@@ -506,6 +553,11 @@ class MainActivity : AppCompatActivity() {
         NavigationItem("video", R.id.menu_nicovideo, R.string.nicovideo, R.drawable.video_icon),
         NavigationItem("search", R.id.menu_search, R.string.serch, R.drawable.ic_24px),
         NavigationItem("cache", R.id.menu_cache, R.string.cache, R.drawable.ic_cache_icon_list),
+        NavigationItem("mylist", R.id.menu_mylist, R.string.mylist, R.drawable.ic_folder_open_black_24dp),
+        NavigationItem("feed", R.id.menu_feed, R.string.main_follow_feed, R.drawable.ic_outline_people_outline_24px),
+        NavigationItem("history", R.id.menu_video_history, R.string.history, R.drawable.ic_history_24px),
+        NavigationItem("posts", R.id.menu_video_posts, R.string.post_video, R.drawable.ic_cloud_upload_black_24dp),
+        NavigationItem("account", R.id.menu_video_account, R.string.mypage, R.drawable.ic_outline_account_circle_24px),
         NavigationItem("live", R.id.menu_community, R.string.nicolive, R.drawable.live_icon),
         NavigationItem("login", R.id.menu_login, R.string.login, R.drawable.ic_lock_outline_black_24dp),
         NavigationItem("settings", R.id.menu_setting, R.string.setting, R.drawable.ic_outline_settings_24px)
@@ -546,6 +598,11 @@ class MainActivity : AppCompatActivity() {
             R.id.menu_nicovideo -> if (isConnectionInternet(this)) showVideoListFragment() else return false
             R.id.menu_search -> if (isConnectionInternet(this)) showVideoSearch(null, false) else return false
             R.id.menu_cache -> setFragment(NicoVideoCacheFragment())
+            R.id.menu_mylist -> if (isConnectionInternet(this)) showVideoPage("mylist") else return false
+            R.id.menu_feed -> if (isConnectionInternet(this)) showVideoPage("feed") else return false
+            R.id.menu_video_history -> if (isConnectionInternet(this)) showVideoPage("history") else return false
+            R.id.menu_video_posts -> if (isConnectionInternet(this)) showVideoPage("posts") else return false
+            R.id.menu_video_account -> if (isConnectionInternet(this)) showVideoPage("account") else return false
             R.id.menu_nimado -> startActivity(Intent(this, NimadoActivity::class.java))
             R.id.menu_navigation_settings -> showNavigationSettings()
             else -> return false
@@ -600,6 +657,17 @@ class MainActivity : AppCompatActivity() {
             }
         }
         dialog.show()
+    }
+
+    private fun showVideoPage(page: String) {
+        if (!hasUserSession(this) || isNotLoginMode(this)) {
+            setFragment(LoginFragment(), forceAdd = true)
+            Toast.makeText(this, R.string.login_required, Toast.LENGTH_SHORT).show()
+            return
+        }
+        setFragment(NicoVideoSelectFragment().apply {
+            arguments = Bundle().apply { putString("page", page) }
+        }, forceAdd = true)
     }
 
     private fun showVideoSearch(query: String?, isTag: Boolean) {
@@ -911,7 +979,6 @@ class MainActivity : AppCompatActivity() {
         pipMediaSession?.release()
         pipMediaSession = null
         unregisterPipControls()
-        unlockRestoreJob?.cancel()
         if (lockReceiverRegistered) unregisterReceiver(screenLockReceiver)
         lockReceiverRegistered = false
         super.onDestroy()
@@ -932,6 +999,7 @@ class MainActivity : AppCompatActivity() {
     /** アプリを離れたとき */
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
+        userLeavingNormally = true
         val player = supportFragmentManager.findFragmentById(R.id.main_activity_fragment_layout)
         val hasVideo = when (player) {
             is NicoVideoFragment -> player.viewModel.nicoVideoData.value != null

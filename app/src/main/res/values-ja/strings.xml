@@ -532,4 +532,8 @@
     <string name="main_navigation_customize">下部タブをカスタマイズ</string>
     <string name="main_navigation_customize_hint">最大4項目を選択できます。すべての項目は「その他」から開けます。</string>
     <string name="main_navigation_invalid">1〜4項目を選択してください。</string>
+    <string name="main_follow_feed">フォロー新着</string>
+    <string name="ranking_tabs_settings">表示するランキング</string>
+    <string name="ranking_tabs_limit">ランキングを1〜8個選択してください。</string>
+    <string name="screen_lock_audio_title">画面オフ中の音声再生</string>
 </resources>
