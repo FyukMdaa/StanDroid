@@ -13,6 +13,9 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-33 build-tools;30.0.3
+          log-accepted-android-sdk-licenses: false
       # Gradle 7.2 runs on JDK 11; sdkmanager itself requires JDK 17.
       - uses: actions/setup-java@v4
         with:
