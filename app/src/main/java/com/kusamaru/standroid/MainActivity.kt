@@ -655,7 +655,8 @@ class MainActivity : AppCompatActivity() {
     private fun showVideoListFragment() {
         // 保存済みセッションがあるかどうか
         if (hasUserSession(this) || isNotLoginMode(this)) {
-            setFragment(NicoVideoSelectFragment())
+            // The same container can currently be showing search rather than ranking.
+            setFragment(NicoVideoSelectFragment(), forceAdd = true)
         } else {
             // ログイン画面へ切り替える
             setFragment(LoginFragment())
