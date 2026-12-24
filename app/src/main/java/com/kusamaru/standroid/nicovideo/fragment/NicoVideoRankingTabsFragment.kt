@@ -4,8 +4,6 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
 import androidx.preference.PreferenceManager
 import androidx.viewpager2.adapter.FragmentStateAdapter
@@ -55,37 +53,21 @@ class NicoVideoRankingTabsFragment : Fragment() {
     }
 
     private fun selectGenres() {
-        val checked = BooleanArray(RankingCategories.names.size) { it in genres }
-        val dialog = AlertDialog.Builder(requireContext())
-            .setTitle(R.string.ranking_tabs_settings)
-            .setMultiChoiceItems(RankingCategories.names.toTypedArray(), checked) { _, index, selected -> checked[index] = selected }
-            .setPositiveButton(R.string.order_tabs_next, null)
-            .setNegativeButton(android.R.string.cancel, null).create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val selected = checked.indices.filter { checked[it] }
-                if (selected.isEmpty() || selected.size > 8) {
-                    Toast.makeText(context, R.string.ranking_tabs_limit, Toast.LENGTH_SHORT).show()
-                } else {
-                    dialog.dismiss()
-                    val initial = genres.filter { it in selected } + selected.filterNot { it in genres }
-                    com.kusamaru.standroid.ui.showReorderDialog(requireContext(), getString(R.string.order_tabs_title),
-                        initial.map { it.toString() to RankingCategories.names[it] }) { order ->
-                        val reordered = order.mapNotNull { it.toIntOrNull() }
-                        PreferenceManager.getDefaultSharedPreferences(requireContext()).edit()
-                            .putStringSet("ranking_favorite_genres", order.toSet())
-                            .putString("ranking_favorite_order", order.joinToString(",")).apply()
-                        val current = genres.getOrNull(binding.rankingPager.currentItem)
-                        genres = reordered
-                        mediator?.detach()
-                        pagerAdapter.notifyDataSetChanged()
-                        attachTabs()
-                        binding.rankingPager.setCurrentItem(genres.indexOf(current).coerceAtLeast(0), false)
-                    }
-                }
-            }
+        val initial = genres + RankingCategories.names.indices.filterNot { it in genres }
+        com.kusamaru.standroid.ui.showOrderedSelectionDialog(requireContext(), getString(R.string.ranking_tabs_settings),
+            initial.map { it.toString() to RankingCategories.names[it] },
+            genres.map { it.toString() }.toSet(), 8, R.string.ranking_tabs_limit) { order ->
+            val reordered = order.mapNotNull { it.toIntOrNull() }
+            PreferenceManager.getDefaultSharedPreferences(requireContext()).edit()
+                .putStringSet("ranking_favorite_genres", order.toSet())
+                .putString("ranking_favorite_order", order.joinToString(",")).apply()
+            val current = genres.getOrNull(binding.rankingPager.currentItem)
+            genres = reordered
+            mediator?.detach()
+            pagerAdapter.notifyDataSetChanged()
+            attachTabs()
+            binding.rankingPager.setCurrentItem(genres.indexOf(current).coerceAtLeast(0), false)
         }
-        dialog.show()
     }
 
     override fun onDestroyView() {

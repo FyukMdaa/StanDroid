@@ -530,7 +530,7 @@
     <string name="main_search_submit">検索またはIDを開く</string>
     <string name="main_navigation_more">その他</string>
     <string name="main_navigation_customize">下部タブの表示・並び順</string>
-    <string name="main_navigation_customize_hint">最大4項目を選び、次の画面で順番を変更できます。すべての項目は「その他」から開けます。</string>
+    <string name="main_navigation_customize_hint">最大4項目を選び、☰をドラッグして並び替えられます。すべての項目は「その他」から開けます。</string>
     <string name="main_navigation_invalid">1〜4項目を選択してください。</string>
     <string name="main_follow_feed">フォロー新着</string>
     <string name="ranking_tabs_settings">ランキングの表示・並び順</string>
@@ -540,8 +540,7 @@
     <string name="like_history_empty">この端末に保存されたいいねはありません。</string>
     <string name="like_history_no_message">お礼メッセージは設定されていません。</string>
     <string name="like_history_save_error">いいねは成功しましたが、履歴を保存できませんでした。</string>
-    <string name="order_tabs_next">次へ：並び順</string>
-    <string name="order_tabs_title">タブの順番（↑↓で変更）</string>
+    <string name="order_drag_handle">%1$s の並び替え用ハンドル</string>
     <string name="order_move_up">%1$s を上へ</string>
     <string name="order_move_down">%1$s を下へ</string>
     <string name="like_history_refresh">更新</string>

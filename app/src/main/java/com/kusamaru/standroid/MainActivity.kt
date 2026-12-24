@@ -645,32 +645,14 @@ class MainActivity : AppCompatActivity() {
 
     fun showNavigationSettings() {
         val current = prefSetting.getStringSet("main_navigation_items", defaultNavigationKeys) ?: defaultNavigationKeys
-        val checked = BooleanArray(navigationItems.size) { navigationItems[it].key in current }
-        val labels = navigationItems.map { getString(it.title) }.toTypedArray()
-        val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle(R.string.main_navigation_customize)
-            .setMultiChoiceItems(labels, checked) { _, which, selected -> checked[which] = selected }
-            .setPositiveButton(R.string.order_tabs_next, null)
-            .setNegativeButton(android.R.string.cancel, null)
-            .create()
-        dialog.setOnShowListener {
-            dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val selected = navigationItems.indices.filter { checked[it] }.map { navigationItems[it].key }.toSet()
-                if (selected.size !in 1..4) {
-                    Toast.makeText(this, R.string.main_navigation_invalid, Toast.LENGTH_SHORT).show()
-                } else {
-                    val ordered = orderedNavigationKeys(selected)
-                    dialog.dismiss()
-                    com.kusamaru.standroid.ui.showReorderDialog(this, getString(R.string.order_tabs_title),
-                        ordered.map { key -> key to getString(navigationItems.first { it.key == key }.title) }) { order ->
-                        prefSetting.edit().putStringSet("main_navigation_items", selected)
-                            .putString("main_navigation_order", order.joinToString(",")).apply()
-                        configureBottomNavigation()
-                    }
-                }
-            }
+        val initial = orderedNavigationKeys(current) + navigationItems.map { it.key }.filterNot { it in current }
+        com.kusamaru.standroid.ui.showOrderedSelectionDialog(this, getString(R.string.main_navigation_customize),
+            initial.map { key -> key to getString(navigationItems.first { it.key == key }.title) },
+            current, 4, R.string.main_navigation_invalid) { order ->
+            prefSetting.edit().putStringSet("main_navigation_items", order.toSet())
+                .putString("main_navigation_order", order.joinToString(",")).apply()
+            configureBottomNavigation()
         }
-        dialog.show()
     }
 
     private fun showVideoPage(page: String) {
