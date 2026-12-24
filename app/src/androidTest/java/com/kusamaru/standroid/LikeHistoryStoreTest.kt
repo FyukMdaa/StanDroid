@@ -20,7 +20,9 @@ class LikeHistoryStoreTest {
                 store.save(first, LikeHistoryEntry("sm-test", "title", "hello", 1))
                 store.save(second, LikeHistoryEntry("sm-test", "other", "separate", 2))
                 store.save(first, LikeHistoryEntry("sm-test", "title", "updated", 3))
+                store.cacheFetched(first, listOf(LikeHistoryEntry("sm-test", "new title", "", 4)))
                 assertEquals("updated", store.list(first).single { it.videoId == "sm-test" }.message)
+                assertEquals("new title", store.list(first).single { it.videoId == "sm-test" }.title)
                 assertEquals("separate", store.list(second).single { it.videoId == "sm-test" }.message)
                 assertEquals("123", likeHistoryAccount("user_session_123_secret"))
             } finally {

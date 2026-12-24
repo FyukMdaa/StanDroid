@@ -543,4 +543,14 @@ Sorry to trouble you, but please update the video information.\n
     <string name="order_tabs_title">Order tabs</string>
     <string name="order_move_up">Move %1$s up</string>
     <string name="order_move_down">Move %1$s down</string>
+    <string name="like_history_refresh">Refresh</string>
+    <string name="like_history_next">Load more</string>
+    <string name="like_history_remote">NicoNico</string>
+    <string name="like_history_local">Saved on device</string>
+    <string name="like_history_loading">Loading likes…</string>
+    <string name="like_history_login">Sign in to load your NicoNico likes. Saved likes remain available below.</string>
+    <string name="like_history_explanation">NicoNico likes and saved history. Saved entries may include removed likes. Tap an item to view its message.</string>
+    <string name="like_history_limited">NicoNico does not allow more history to be loaded. Previously saved history remains below.</string>
+    <string name="like_history_load_error">Could not load NicoNico likes: %1$s. Saved history is shown below.</string>
+    <string name="like_history_delete_local">Delete saved copy</string>
 </resources>

@@ -543,4 +543,14 @@
     <string name="order_tabs_title">タブの順番</string>
     <string name="order_move_up">%1$s を上へ</string>
     <string name="order_move_down">%1$s を下へ</string>
+    <string name="like_history_refresh">更新</string>
+    <string name="like_history_next">もっと読み込む</string>
+    <string name="like_history_remote">ニコニコ</string>
+    <string name="like_history_local">端末に保存</string>
+    <string name="like_history_loading">いいね履歴を取得中…</string>
+    <string name="like_history_login">ニコニコの履歴を取得するにはログインしてください。端末に保存した履歴は下に表示します。</string>
+    <string name="like_history_explanation">ニコニコの履歴と端末の保存履歴です。保存履歴には解除済みのいいねも含まれます。タップするとお礼メッセージを確認できます。</string>
+    <string name="like_history_limited">ニコニコからこれ以上履歴を取得できません。取得済みの端末の保存履歴は引き続き表示します。</string>
+    <string name="like_history_load_error">ニコニコの履歴を取得できませんでした: %1$s。端末の保存履歴を表示します。</string>
+    <string name="like_history_delete_local">端末の保存を削除</string>
 </resources>

@@ -20,6 +20,24 @@ internal class LikeHistoryStore(context: Context) : SQLiteOpenHelper(context.app
             put("message", entry.message); put("liked_at", entry.likedAt)
         }, SQLiteDatabase.CONFLICT_REPLACE)
     }
+    /** Merge fetched entries without discarding a locally captured thank-you message. */
+    fun cacheFetched(account: String, entries: List<LikeHistoryEntry>) {
+        val database = writableDatabase
+        database.beginTransaction()
+        try {
+            val existing = list(account).associateBy { it.videoId }
+            entries.forEach { entry ->
+                val old = existing[entry.videoId]
+                save(account, entry.copy(
+                    message = entry.message.ifBlank { old?.message.orEmpty() },
+                    likedAt = entry.likedAt.takeIf { it > 0 } ?: old?.likedAt ?: 0L
+                ))
+            }
+            database.setTransactionSuccessful()
+        } finally {
+            database.endTransaction()
+        }
+    }
     fun list(account: String): List<LikeHistoryEntry> {
         val result = mutableListOf<LikeHistoryEntry>()
         readableDatabase.query("likes", arrayOf("video_id", "title", "message", "liked_at"), "account = ?", arrayOf(account), null, null, "liked_at DESC").use { cursor ->
