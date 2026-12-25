@@ -78,6 +78,8 @@ class NicoAccountFragment : Fragment() {
                 setFragment(nicoVideoPOSTFragment, "post")
             }
 
+            // 他のユーザーのフォロー新着は表示しない。
+            viewBinding.fragmentAccountNicorepoTextView.isVisible = userId == null
             // ニコレポFragment
             viewBinding.fragmentAccountNicorepoTextView.setOnClickListener {
                 val nicoRepoFragment = NicoVideoNicoRepoFragment().apply {
@@ -119,15 +121,7 @@ class NicoAccountFragment : Fragment() {
     private fun setFollowButtonClick() {
         // フォローボタン押した時
         viewBinding.fragmentAccountFollowButton.setOnClickListener {
-            // フォロー状態を確認
-            val isFollowing = accountViewModel.followStatusLiveData.value == true
-            // メッセージ調整
-            val snackbarMessage = if (!isFollowing) getString(R.string.nicovideo_account_follow_message_message) else getString(R.string.nicovideo_account_remove_follow_message)
-            val snackbarAction = if (!isFollowing) getString(R.string.nicovideo_account_follow) else getString(R.string.nicovideo_account_remove_follow)
-            // 確認する
-            Snackbar.make(it, snackbarMessage, Snackbar.LENGTH_LONG).setAction(snackbarAction) {
-                accountViewModel.postFollowRequest()
-            }.show()
+            accountViewModel.postFollowRequest()
         }
     }
 

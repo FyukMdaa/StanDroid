@@ -7,6 +7,13 @@
         <item>@string/nicovideo</item>
         <item>@string/cache</item>
         <item>@string/nico_jk</item>
+        <item>@string/serch</item>
+        <item>@string/mylist</item>
+        <item>@string/main_follow_feed</item>
+        <item>@string/history</item>
+        <item>@string/like_history_title</item>
+        <item>@string/post_video</item>
+        <item>@string/mypage</item>
     </string-array>
     <!-- 起動時の設定 設定される値  -->
     <string-array name="launch_fragment_value">
@@ -14,6 +21,13 @@
         <item>video</item>
         <item>cache</item>
         <item>jk</item>
+        <item>search</item>
+        <item>mylist</item>
+        <item>feed</item>
+        <item>history</item>
+        <item>likes</item>
+        <item>posts</item>
+        <item>account</item>
     </string-array>
 
     <!-- デフォルトの再生方法 表示される値  -->
@@ -87,4 +101,6 @@
         <item>-2400</item>
     </string-array>
 
+    <string-array name="ng_tag_mode_entries"><item>OR：いずれかのタグを含む動画を非表示</item><item>AND：すべてのタグを含む動画を非表示</item></string-array>
+    <string-array name="ng_tag_mode_values"><item>or</item><item>and</item></string-array>
 </resources>

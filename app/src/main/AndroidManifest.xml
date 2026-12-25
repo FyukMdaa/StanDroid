@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.kusamaru.standroid">
 
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.INTERNET" /> <!-- インターネット -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" /> <!-- 予約枠自動入場のServiceよう -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -79,6 +80,7 @@
             android:permission="android.permission.BIND_REMOTEVIEWS" />
         <service android:name=".service.NicoLivePlayService" />
         <service android:name=".service.NicoVideoPlayService" />
+        <service android:name=".service.ScreenLockAudioService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <service android:name=".service.GetCacheService" />
         <service
             android:name=".service.BackgroundPlaylistCachePlayService"
@@ -102,6 +104,8 @@
 
         <activity
             android:name=".MainActivity"
+            android:supportsPictureInPicture="true"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

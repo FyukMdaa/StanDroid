@@ -18,12 +18,18 @@
         android:summary="@string/setting_material_you_description"
         android:title="@string/setting_material_you_title" />
 
+    <Preference
+        android:key="main_navigation_settings"
+        android:icon="@drawable/ic_more_vert_24px"
+        android:title="@string/main_navigation_customize"
+        android:summary="@string/main_navigation_customize_hint" />
+
     <PreferenceCategory
         android:summary="@string/launch_setting_description"
         android:title="@string/launch_setting">
         <ListPreference
             android:layout_width="wrap_content"
-            android:defaultValue="live"
+            android:defaultValue="video"
             android:dialogTitle="@string/setting_launch_fragment_title"
             android:entries="@array/launch_fragment"
             android:entryValues="@array/launch_fragment_value"
@@ -407,7 +413,31 @@
 
     </PreferenceCategory>
 
+    <PreferenceCategory android:title="動画フィルター">
+        <Preference
+            android:key="nicovideo_tag_rules"
+            android:title="タグフィルターの一覧"
+            android:summary="NGタグと例外タグを追加・編集します。検索結果には適用されません。" />
+        <ListPreference
+            android:key="nicovideo_ng_tags_mode"
+            android:title="タグの一致条件"
+            android:defaultValue="or"
+            android:entries="@array/ng_tag_mode_entries"
+            android:entryValues="@array/ng_tag_mode_values"
+            android:summary="%s" />
+    </PreferenceCategory>
+
     <PreferenceCategory android:title="@string/leave_app">
+        <SwitchPreference
+            android:key="setting_screen_lock_audio"
+            android:defaultValue="false"
+            android:title="画面ロック中も動画の音声を再生"
+            android:summary="画面が消えると音声をバックグラウンドで再生し、ロック解除後に動画へ戻ります。" />
+        <SwitchPreference
+            android:key="setting_leave_pip"
+            android:defaultValue="false"
+            android:title="ピクチャー イン ピクチャー"
+            android:summary="動画再生中にホームへ移動すると小窓で再生します。他の離脱時再生設定より優先されます。" />
 
         <SwitchPreference
             android:defaultValue="false"
@@ -420,7 +450,7 @@
             android:defaultValue="false"
             android:icon="@drawable/ic_popup_icon_black"
             android:key="setting_leave_popup"
-            android:summary="@string/leave_popup_description"
+            android:summary="動画はAndroid標準のピクチャー イン ピクチャー、生放送はポップアップで再生します。"
             android:title="@string/popup_player" />
     </PreferenceCategory>
 

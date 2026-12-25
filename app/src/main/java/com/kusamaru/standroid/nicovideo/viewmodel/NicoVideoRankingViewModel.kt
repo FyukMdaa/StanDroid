@@ -9,6 +9,7 @@ import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
 import com.kusamaru.standroid.R
 import com.kusamaru.standroid.nguploader.NGUploaderTool
+import com.kusamaru.standroid.nicovideo.NGTagFilter
 import com.kusamaru.standroid.nicoapi.nicovideo.NicoVideoRankingHTML
 import com.kusamaru.standroid.nicoapi.nicovideo.NicoVideoRankingHTMLV2
 import com.kusamaru.standroid.nicoapi.nicovideo.dataclass.NicoVideoData
@@ -56,7 +57,8 @@ class NicoVideoRankingViewModel(application: Application) : AndroidViewModel(app
             val responseString = response.body?.string() ?: return@launch
             val rawVideoList = nicoVideoRankingHTML.parseRankingVideo(responseString)
             if (rawVideoList != null) {
-                rankingVideoList.postValue(NGUploaderTool.filterNGUploaderVideoId(context, rawVideoList))
+                val videos = NGUploaderTool.filterNGUploaderVideoId(context, rawVideoList)
+                rankingVideoList.postValue(NGTagFilter.filter(context, videos) { rankingVideoList.postValue(it) })
                 rankingTagList.postValue(ArrayList(nicoVideoRankingHTML.parseRankingGenreTag(responseString)))
             } else {
                 showToast(context.getString(R.string.error))

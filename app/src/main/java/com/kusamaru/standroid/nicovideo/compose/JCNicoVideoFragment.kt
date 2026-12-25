@@ -199,12 +199,18 @@ class JCNicoVideoFragment : PlayerBaseFragment() {
 
     /** コメントと経過時間を定期的に更新していく */
     private fun setTimer() {
+        // Short comment-art frames need a finer clock than the 100 ms UI timer.
+        lifecycleScope.launch {
+            while (isActive) {
+                nicovideoPlayerUIBinding.includeNicovideoPlayerCommentCanvas.currentPos = if (viewModel.isNotPlayVideoMode.value == false) exoPlayer.currentPosition else viewModel.playerCurrentPositionMs
+                delay(33)
+            }
+        }
         // 勝手に終了してくれるコルーチンコンテキスト
         lifecycleScope.launch {
             while (isActive) {
                 delay(100)
                 // 再生時間をコメント描画Canvasへ入れ続ける
-                nicovideoPlayerUIBinding.includeNicovideoPlayerCommentCanvas.currentPos = viewModel.playerCurrentPositionMs
                 // 再生中かどうか
                 nicovideoPlayerUIBinding.includeNicovideoPlayerCommentCanvas.isPlaying = if (viewModel.isNotPlayVideoMode.value == false) {
                     // 動画バッファー中かも？
@@ -282,6 +288,7 @@ class JCNicoVideoFragment : PlayerBaseFragment() {
         }
         // 一時停止、再生になったとき
         viewModel.playerIsPlaying.observe(viewLifecycleOwner) { isPlaying ->
+            (activity as? com.kusamaru.standroid.MainActivity)?.updateVideoAutoPip(isPlaying)
             exoPlayer.playWhenReady = isPlaying
             nicovideoPlayerUIBinding.includeNicovideoPlayerCommentCanvas.isPlaying = isPlaying
         }
@@ -520,18 +527,7 @@ class JCNicoVideoFragment : PlayerBaseFragment() {
                                 isShowDrawComment.value = nicovideoPlayerUIBinding.includeNicovideoPlayerCommentCanvas.isVisible
                             },
                             onClickPopUpPlayer = {
-                                startVideoPlayService(
-                                    context = requireContext(),
-                                    mode = "popup",
-                                    videoId = videoData.value!!.videoId,
-                                    isCache = videoData.value!!.isCache,
-                                    seek = viewModel.currentPosition,
-                                    videoQuality = viewModel.currentVideoQuality,
-                                    audioQuality = viewModel.currentAudioQuality,
-                                    playlist = viewModel.playlistLiveData.value
-                                )
-                                // Fragment閉じる
-                                finishFragment()
+                                (activity as? com.kusamaru.standroid.MainActivity)?.enterSystemVideoPip()
                             },
                             onClickBackgroundPlayer = {
                                 startVideoPlayService(
@@ -645,10 +641,62 @@ class JCNicoVideoFragment : PlayerBaseFragment() {
         )
     }
 
+    private var pipPlayerWidth = 0
+    private var pipPlayerHeight = 0
+    private var pipControllerVisibility = android.view.View.VISIBLE
+    private var pipCommentWidth = 0
+    private var pipCommentHeight = 0
+
+    private var systemPipActive = false
+
+    fun setSystemPipMode(enabled: Boolean) {
+        if (enabled == systemPipActive) return
+        systemPipActive = enabled
+        if (enabled) {
+            if (isMiniPlayerMode()) toDefaultPlayer()
+            pipPlayerWidth = fragmentPlayerFrameLayout.layoutParams.width
+            pipPlayerHeight = fragmentPlayerFrameLayout.layoutParams.height
+            pipControllerVisibility = nicovideoPlayerUIBinding.includeNicovideoPlayerComposeView.visibility
+            val comments = nicovideoPlayerUIBinding.includeNicovideoPlayerCommentCanvas
+            pipCommentWidth = comments.layoutParams.width
+            pipCommentHeight = comments.layoutParams.height
+            // Match the video surface; keep the user's comment visibility setting.
+            comments.updateLayoutParams<androidx.constraintlayout.widget.ConstraintLayout.LayoutParams> {
+                width = 0
+                height = 0
+            }
+            nicovideoPlayerUIBinding.includeNicovideoPlayerComposeView.visibility = android.view.View.GONE
+            fragmentPlayerFrameLayout.updateLayoutParams<android.widget.LinearLayout.LayoutParams> {
+                width = android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                height = android.view.ViewGroup.LayoutParams.MATCH_PARENT
+            }
+        } else {
+            nicovideoPlayerUIBinding.includeNicovideoPlayerComposeView.visibility = pipControllerVisibility
+            nicovideoPlayerUIBinding.includeNicovideoPlayerCommentCanvas.updateLayoutParams<androidx.constraintlayout.widget.ConstraintLayout.LayoutParams> {
+                width = pipCommentWidth
+                height = pipCommentHeight
+            }
+            fragmentPlayerFrameLayout.updateLayoutParams<android.widget.LinearLayout.LayoutParams> {
+                width = pipPlayerWidth
+                height = pipPlayerHeight
+            }
+        }
+    }
+
+    fun screenLockPlayer(): androidx.media3.exoplayer.ExoPlayer = exoPlayer
+
+    fun setPipPlaying(playing: Boolean) {
+        exoPlayer.playWhenReady = playing
+        nicovideoPlayerUIBinding.includeNicovideoPlayerCommentCanvas.isPlaying = playing
+        viewModel.playerIsPlaying.value = playing
+    }
+
     override fun onPause() {
         super.onPause()
+        val mainActivity = activity as? com.kusamaru.standroid.MainActivity
+        val keepForLock = mainActivity?.tryStartScreenLockAudio() == true || mainActivity?.armScreenLockAudio() == true
         // 画面回転しても一時停止しない
-        if (!prefSetting.getBoolean("setting_nicovideo_screen_rotation_not_pause", false)) {
+        if (!keepForLock && activity?.isInPictureInPictureMode != true && (activity as? com.kusamaru.standroid.MainActivity)?.pipTransitionPending != true && !prefSetting.getBoolean("setting_nicovideo_screen_rotation_not_pause", false)) {
             viewModel.playerIsPlaying.value = false
         }
         // キャッシュ再生の場合は位置を保存する
@@ -660,10 +708,11 @@ class JCNicoVideoFragment : PlayerBaseFragment() {
     }
 
     override fun onDestroy() {
+        (activity as? com.kusamaru.standroid.MainActivity)?.updateVideoAutoPip(false)
         super.onDestroy()
         // 再生位置を保管。画面回転後LiveDataで受け取る
         viewModel.playerSetSeekMs.value = exoPlayer.currentPosition
-        exoPlayer.release()
+        if (!com.kusamaru.standroid.service.ScreenLockAudioSession.detachOwner(exoPlayer)) exoPlayer.release()
         caffeineUnlock()
     }
 

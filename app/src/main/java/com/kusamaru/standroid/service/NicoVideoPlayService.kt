@@ -65,6 +65,7 @@ data class NicoVideoPlayServiceHandoffState(
 
 object NicoVideoPlayServiceHandoff {
     var state: NicoVideoPlayServiceHandoffState? = null
+    var userStopped = false
 
     fun clear() {
         state = null
@@ -86,6 +87,21 @@ object NicoVideoPlayServiceHandoff {
  * playlist       |Serialize([NicoVideoData])の配列| 連続再生する場合。連続再生の場合、video_idの動画から再生を始めます
  * */
 class NicoVideoPlayService : Service() {
+    companion object {
+        private var activeService: NicoVideoPlayService? = null
+
+        /** Pause synchronously before the activity resumes its player. */
+        fun pauseForHandoff(): NicoVideoPlayServiceHandoffState? {
+            return activeService?.pauseForReturn()
+        }
+    }
+
+    private fun pauseForReturn(): NicoVideoPlayServiceHandoffState? {
+        if (isPopupPlay() || !::exoPlayer.isInitialized) return null
+        updateBackgroundHandoffState(exoPlayer.currentPosition)
+        exoPlayer.playWhenReady = false
+        return NicoVideoPlayServiceHandoff.state
+    }
 
     // 通知ID
     private val NOTIFICAION_ID = 865
@@ -167,6 +183,7 @@ class NicoVideoPlayService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        activeService = this
         prefSetting = PreferenceManager.getDefaultSharedPreferences(this)
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -174,6 +191,7 @@ class NicoVideoPlayService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        NicoVideoPlayServiceHandoff.userStopped = false
         playbackGeneration++
         val generation = playbackGeneration
         resetPlaybackStateForRestart()
@@ -190,6 +208,13 @@ class NicoVideoPlayService : Service() {
         playlist.clear()
         if (intent?.getSerializableExtra("playlist") != null) {
             playlist.addAll(intent.getSerializableExtra("playlist") as ArrayList<NicoVideoData>)
+        }
+
+        // Make the initial position available even while the stream is loading.
+        if (playMode == "background" && videoId.isNotEmpty()) {
+            NicoVideoPlayServiceHandoff.state = NicoVideoPlayServiceHandoffState(
+                videoId, isCache, seekMs, if (playlist.isEmpty()) null else ArrayList(playlist)
+            )
         }
 
         // ポップアップ再生ならプレイヤーを用意しておく
@@ -263,6 +288,8 @@ class NicoVideoPlayService : Service() {
     /** ExoPlayerを用意する */
     private fun initExoPlayer() {
         exoPlayer = ExoPlayer.Builder(this).build()
+        // Keep audio playback running when the display is off.
+        exoPlayer.setWakeMode(androidx.media3.common.C.WAKE_MODE_LOCAL)
         exoPlayer.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 super.onPlaybackStateChanged(state)
@@ -1109,6 +1136,7 @@ class NicoVideoPlayService : Service() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 when (intent?.action) {
                     "video_popup_close" -> {
+                        NicoVideoPlayServiceHandoff.userStopped = true
                         // 終了
                         this@NicoVideoPlayService.stopSelf()
                     }
@@ -1130,6 +1158,7 @@ class NicoVideoPlayService : Service() {
     }
 
     override fun onDestroy() {
+        if (activeService === this) activeService = null
         super.onDestroy()
         if (isBroadcastReceiverRegistered) {
             unregisterReceiver(broadcastReceiver)

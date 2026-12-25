@@ -54,7 +54,7 @@ fun NvCommentJSONParse.toCommentJSONParse(videoId: String, forkType: NicoVideoHT
             }
             put("content", self.body)
             put("date_usec", postedAtEpoch)
-            put("commentNo", self.no)
+            put("no", self.no)
             put("user_id", self.userId)
             put("date", postedAtEpoch)
             premium?.let {

@@ -1,0 +1,12 @@
+<resources>
+    <item type="id" name="menu_search" />
+    <item type="id" name="menu_more" />
+    <item type="id" name="menu_nimado" />
+    <item type="id" name="menu_navigation_settings" />
+    <item type="id" name="menu_mylist" />
+    <item type="id" name="menu_feed" />
+    <item type="id" name="menu_video_history" />
+    <item type="id" name="menu_video_posts" />
+    <item type="id" name="menu_video_account" />
+    <item type="id" name="menu_like_history" />
+</resources>

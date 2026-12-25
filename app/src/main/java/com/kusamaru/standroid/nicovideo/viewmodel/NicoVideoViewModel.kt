@@ -11,6 +11,10 @@ import androidx.lifecycle.viewModelScope
 import androidx.preference.PreferenceManager
 import com.kusamaru.standroid.CommentJSONParse
 import com.kusamaru.standroid.R
+import com.kusamaru.standroid.nicovideo.likes.LikeHistoryStore
+import com.kusamaru.standroid.nicovideo.likes.LikeVideoDetails
+import com.kusamaru.standroid.nicovideo.likes.LikeHistoryEntry
+import com.kusamaru.standroid.nicovideo.likes.likeHistoryAccount
 import com.kusamaru.standroid.adapter.parcelable.TabLayoutData
 import com.kusamaru.standroid.nicoapi.NicoVideoCache
 import com.kusamaru.standroid.nicoapi.XMLCommentJSON
@@ -696,7 +700,8 @@ class NicoVideoViewModel(application: Application, videoId: String? = null, isCa
         }
         // パース
         withContext(Dispatchers.Default) {
-            recommendList.postValue(nicoVideoRecommendAPI.parseVideoRecommend(recommendAPIResponse.body?.string()))
+            val videos = nicoVideoRecommendAPI.parseVideoRecommend(recommendAPIResponse.body?.string())
+            recommendList.postValue(ArrayList(com.kusamaru.standroid.nicovideo.NGTagFilter.filter(context, videos) { recommendList.postValue(ArrayList(it)) }))
         }
     }
 
@@ -815,25 +820,38 @@ class NicoVideoViewModel(application: Application, videoId: String? = null, isCa
         }
         // HTML取得
         viewModelScope.launch(errorHandler) {
+            val videoId = playingVideoId.value ?: return@launch
+            val video = nicoVideoData.value?.takeIf { it.videoId == videoId }
             val likeAPI = NicoLikeAPI()
-            val likeResponse = withContext(Dispatchers.IO) {
-                // いいね なのか いいね解除 なのか
-                likeAPI.postLike(userSession, playingVideoId.value!!)
+            val result = withContext(Dispatchers.IO) {
+                likeAPI.postLike(userSession, videoId).use { response ->
+                    if (!response.isSuccessful) Pair(response.code, null)
+                    else Pair(response.code, likeAPI.parseLike(response.body?.string()))
+                }
             }
-            if (!likeResponse.isSuccessful) {
-                showToast("${getString(R.string.error)}\n${likeResponse.code}")
+            if (result.first !in 200..299) {
+                showToast("${getString(R.string.error)}\n${result.first}")
                 return@launch
             }
-            // いいね登録
-            val thanksMessage = withContext(Dispatchers.Default) {
-                // お礼メッセージパース
-                likeAPI.parseLike(likeResponse.body?.string())
+            val message = result.second?.takeUnless { it == "null" } ?: ""
+            try {
+                withContext(Dispatchers.IO) {
+                    LikeHistoryStore(context).use { store ->
+                        store.save(likeHistoryAccount(userSession), LikeHistoryEntry(videoId, video?.title ?: videoId, message, System.currentTimeMillis(),
+                            LikeVideoDetails(video?.thum.orEmpty(), video?.date ?: 0, video?.duration ?: -1,
+                                video?.viewCount?.toLongOrNull() ?: -1, video?.commentCount?.toLongOrNull() ?: -1,
+                                video?.likeCount?.toLong() ?: -1, video?.mylistCount?.toLongOrNull() ?: -1)))
+                    }
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                showToast(getString(R.string.like_history_save_error))
             }
-            // 文字列 "null" の可能性
-            val message = if (thanksMessage == "null") getString(R.string.like_ok) else thanksMessage
-            likeThanksMessageLiveData.postValue(message)
-            // 登録した
-            isLikedLiveData.postValue(true)
+            if (playingVideoId.value == videoId) {
+                isAlreadyShowThanksMessage = false
+                likeThanksMessageLiveData.postValue(message.ifBlank { getString(R.string.like_ok) })
+                isLikedLiveData.postValue(true)
+            }
         }
     }
 

@@ -8,6 +8,7 @@ import android.content.res.ColorStateList
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.View
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.net.toUri
@@ -134,34 +135,16 @@ class MainActivity : AppCompatActivity() {
         // クラッシュレポート保存など
         initCrashReportGenerator()
 
-        // 画面切り替え
+        registerScreenLockReceiver()
+
+        configureBottomNavigation()
         viewBinding.mainActivityBottomNavigationView.setOnNavigationItemSelectedListener { item ->
-            when (item.itemId) {
-                R.id.menu_login -> {
-                    if (isConnectionInternet(this)) {
-                        setFragment(LoginFragment())
-                    }
-                }
-                R.id.menu_community -> {
-                    if (isConnectionInternet(this)) {
-                        showProgramListFragment()
-                    }
-                }
-                R.id.menu_setting -> {
-                    // 自作ライブラリ https://github.com/takusan23/SearchPreferenceFragment
-                    val searchSettingsFragment = SettingsFragment()
-                    setFragment(searchSettingsFragment)
-                }
-                R.id.menu_nicovideo -> {
-                    if (isConnectionInternet(this)) {
-                        showVideoListFragment()
-                    }
-                }
-                R.id.menu_cache -> {
-                    setFragment(NicoVideoCacheFragment())
-                }
+            if (item.itemId == R.id.menu_more) {
+                showMoreMenu()
+                false
+            } else {
+                openNavigationDestination(item.itemId)
             }
-            true
         }
 
         // 画面回転時・・・はsavedInstanceStateがnull以外になる。これないと画面回転時にFragmentを再生成（2個目作成）するはめになりますよ！
@@ -170,23 +153,30 @@ class MainActivity : AppCompatActivity() {
             val isMobileDataShowCacheList = prefSetting.getBoolean("setting_mobile_data_show_cache", false)
             if (isMobileDataShowCacheList && isConnectionMobileDataInternet(this)) {
                 // キャッシュ表示
-                viewBinding.mainActivityBottomNavigationView.selectedItemId = R.id.menu_cache
+                selectNavigationDestination(R.id.menu_cache)
             } else {
                 // 起動時の画面
-                val launchFragmentName = prefSetting.getString("setting_launch_fragment", "live") ?: "live"
+                val launchFragmentName = prefSetting.getString("setting_launch_fragment", "video") ?: "video"
                 // selectedItemIdでsetOnNavigationItemSelectedListener{}呼ばれるって。はよいえ
                 when (launchFragmentName) {
-                    "live" -> viewBinding.mainActivityBottomNavigationView.selectedItemId = R.id.menu_community
-                    "video" -> viewBinding.mainActivityBottomNavigationView.selectedItemId = R.id.menu_nicovideo
-                    "cache" -> viewBinding.mainActivityBottomNavigationView.selectedItemId = R.id.menu_cache
+                    "live" -> selectNavigationDestination(R.id.menu_community)
+                    "video" -> selectNavigationDestination(R.id.menu_nicovideo)
+                    "cache" -> selectNavigationDestination(R.id.menu_cache)
+                    "search" -> selectNavigationDestination(R.id.menu_search)
+                    "mylist" -> selectNavigationDestination(R.id.menu_mylist)
+                    "feed" -> selectNavigationDestination(R.id.menu_feed)
+                    "history" -> selectNavigationDestination(R.id.menu_video_history)
+                    "likes" -> selectNavigationDestination(R.id.menu_like_history)
+                    "posts" -> selectNavigationDestination(R.id.menu_video_posts)
+                    "account" -> selectNavigationDestination(R.id.menu_video_account)
                     "jk" -> setFragment(ProgramListFragment().apply { arguments = Bundle().apply { putInt("fragment", R.id.nicolive_program_list_menu_nicolive_jk) } })
                 }
             }
             // App Shortcutから起動
             when (intent?.getStringExtra("app_shortcut")) {
-                "nicolive" -> viewBinding.mainActivityBottomNavigationView.selectedItemId = R.id.menu_community
-                "nicovideo" -> viewBinding.mainActivityBottomNavigationView.selectedItemId = R.id.menu_nicovideo
-                "cache" -> viewBinding.mainActivityBottomNavigationView.selectedItemId = R.id.menu_cache
+                "nicolive" -> selectNavigationDestination(R.id.menu_community)
+                "nicovideo" -> selectNavigationDestination(R.id.menu_nicovideo)
+                "cache" -> selectNavigationDestination(R.id.menu_cache)
                 "jk" -> setFragment(ProgramListFragment().apply { arguments = Bundle().apply { putInt("fragment", R.id.nicolive_program_list_menu_nicolive_jk) } })
             }
         }
@@ -195,11 +185,146 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        restoreBackgroundVideoPlayback()
+        pipTransitionPending = false
+        screenLockArmed = false
+        userLeavingNormally = false
+        configureBottomNavigation()
+        if (com.kusamaru.standroid.service.ScreenLockAudioSession.player != null) restoreAfterUnlock() else restoreBackgroundVideoPlayback()
+    }
+
+    private var screenLockArmed = false
+    private var userLeavingNormally = false
+    private var lockReceiverRegistered = false
+    private val screenLockReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> tryStartScreenLockAudio(screenOffEvent = true)
+                Intent.ACTION_USER_PRESENT -> restoreAfterUnlock()
+            }
+        }
+    }
+
+    private fun registerScreenLockReceiver() {
+        val filter = android.content.IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(screenLockReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        else registerReceiver(screenLockReceiver, filter)
+        lockReceiverRegistered = true
+    }
+
+    /** Keep the existing ExoPlayer: there is never a second audio stream to synchronize. */
+    fun tryStartScreenLockAudio(screenOffEvent: Boolean = false): Boolean {
+        if (!prefSetting.getBoolean("setting_screen_lock_audio", false)) return false
+        if (com.kusamaru.standroid.service.ScreenLockAudioSession.player != null) return true
+        val power = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+        val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
+        if (!screenOffEvent && power.isInteractive && !keyguard.isDeviceLocked) return false
+        if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) && !isInPictureInPictureMode && !screenLockArmed) return false
+        val fragment = supportFragmentManager.findFragmentById(R.id.main_activity_fragment_layout)
+        val vm = when (fragment) {
+            is NicoVideoFragment -> fragment.viewModel
+            is JCNicoVideoFragment -> fragment.viewModel
+            else -> return false
+        }
+        val player = when (fragment) {
+            is NicoVideoFragment -> fragment.screenLockPlayer()
+            is JCNicoVideoFragment -> fragment.screenLockPlayer()
+            else -> return false
+        }
+        val data = vm.nicoVideoData.value ?: return false
+        if (!player.playWhenReady || vm.isNotPlayVideoMode.value == true) return false
+        val session = com.kusamaru.standroid.service.ScreenLockAudioSession
+        session.player = player
+        session.ownerAttached = true
+        session.stoppedByUser = false
+        session.state = com.kusamaru.standroid.service.NicoVideoPlayServiceHandoffState(
+            data.videoId, data.isCache, player.currentPosition,
+            if (vm.isPlayListMode.value == true) vm.playlistLiveData.value?.let { ArrayList(it) } else null
+        )
+        return try {
+            startForegroundService(Intent(this, com.kusamaru.standroid.service.ScreenLockAudioService::class.java))
+            screenLockArmed = false
+            true
+        } catch (e: RuntimeException) {
+            session.player = null
+            session.state = null
+            false
+        }
+    }
+
+    /** ACTION_SCREEN_OFF may arrive just after onPause; delay a normal pause briefly. */
+    fun armScreenLockAudio(): Boolean {
+        if (!prefSetting.getBoolean("setting_screen_lock_audio", false) || userLeavingNormally || pipTransitionPending) return false
+        val fragment = supportFragmentManager.findFragmentById(R.id.main_activity_fragment_layout)
+        val playing = when (fragment) {
+            is NicoVideoFragment -> fragment.screenLockPlayer().playWhenReady
+            is JCNicoVideoFragment -> fragment.screenLockPlayer().playWhenReady
+            else -> false
+        }
+        if (!playing) return false
+        screenLockArmed = true
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            if (screenLockArmed && com.kusamaru.standroid.service.ScreenLockAudioSession.player == null &&
+                !isInPictureInPictureMode && !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                when (val current = supportFragmentManager.findFragmentById(R.id.main_activity_fragment_layout)) {
+                    is NicoVideoFragment -> current.setPipPlaying(false)
+                    is JCNicoVideoFragment -> current.setPipPlaying(false)
+                }
+            }
+            screenLockArmed = false
+        }, 1000L)
+        return true
+    }
+
+    private fun restoreAfterUnlock() {
+        val session = com.kusamaru.standroid.service.ScreenLockAudioSession
+        val player = session.player ?: return
+        val power = getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+        val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
+        if (!power.isInteractive || keyguard.isDeviceLocked || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return
+        val fragment = supportFragmentManager.findFragmentById(R.id.main_activity_fragment_layout)
+        val samePlayer = when (fragment) {
+            is NicoVideoFragment -> fragment.screenLockPlayer() === player
+            is JCNicoVideoFragment -> fragment.screenLockPlayer() === player
+            else -> false
+        }
+        val state = session.state
+        val position = player.currentPosition
+        val playing = player.playWhenReady && !session.stoppedByUser
+        session.player = null
+        session.state = null
+        stopService(Intent(this, com.kusamaru.standroid.service.ScreenLockAudioService::class.java))
+        player.setWakeMode(androidx.media3.common.C.WAKE_MODE_NONE)
+        if (samePlayer) {
+            when (fragment) {
+                is NicoVideoFragment -> fragment.setPipPlaying(playing)
+                is JCNicoVideoFragment -> fragment.setPipPlaying(playing)
+            }
+        } else {
+            player.playWhenReady = false
+            player.release()
+            if (playing && state != null) {
+                setNicovideoFragment(state.videoId, isCache = state.isCache, _videoList = state.playlist,
+                    startPos = (position / 1000L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+            }
+        }
+    }
+
+    override fun onStop() {
+        if (pipTransitionPending && !isInPictureInPictureMode && com.kusamaru.standroid.service.ScreenLockAudioSession.player == null) {
+            when (val player = supportFragmentManager.findFragmentById(R.id.main_activity_fragment_layout)) {
+                is NicoVideoFragment -> player.viewModel.playerIsPlaying.value = false
+                is JCNicoVideoFragment -> player.viewModel.playerIsPlaying.value = false
+            }
+            pipTransitionPending = false
+        }
+        super.onStop()
     }
 
     private fun restoreBackgroundVideoPlayback() {
-        val handoffState = NicoVideoPlayServiceHandoff.state ?: return
+        val handoffState = NicoVideoPlayService.pauseForHandoff() ?: NicoVideoPlayServiceHandoff.state ?: return
         NicoVideoPlayServiceHandoff.clear()
         stopService(Intent(this, NicoVideoPlayService::class.java))
 
@@ -210,14 +335,14 @@ class MainActivity : AppCompatActivity() {
                 handoffVideoId = handoffState.videoId,
                 positionMs = handoffState.positionMs,
                 seek = { currentFragment.viewModel.playerSetSeekMs.value = it },
-                play = { currentFragment.viewModel.playerIsPlaying.value = true }
+                play = { currentFragment.setPipPlaying(true) }
             )
             is JCNicoVideoFragment -> restoreNicoVideoFragmentPlayback(
                 currentVideoId = currentFragment.viewModel.playingVideoId.value,
                 handoffVideoId = handoffState.videoId,
                 positionMs = handoffState.positionMs,
                 seek = { currentFragment.viewModel.playerSetSeekMs.value = it },
-                play = { currentFragment.viewModel.playerIsPlaying.value = true }
+                play = { currentFragment.setPipPlaying(true) }
             )
             else -> false
         }
@@ -423,6 +548,154 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private data class NavigationItem(val key: String, val id: Int, val title: Int, val icon: Int)
+
+    private val navigationItems = listOf(
+        NavigationItem("video", R.id.menu_nicovideo, R.string.nicovideo, R.drawable.video_icon),
+        NavigationItem("search", R.id.menu_search, R.string.serch, R.drawable.ic_24px),
+        NavigationItem("cache", R.id.menu_cache, R.string.cache, R.drawable.ic_cache_icon_list),
+        NavigationItem("mylist", R.id.menu_mylist, R.string.mylist, R.drawable.ic_folder_open_black_24dp),
+        NavigationItem("feed", R.id.menu_feed, R.string.main_follow_feed, R.drawable.ic_outline_people_outline_24px),
+        NavigationItem("history", R.id.menu_video_history, R.string.history, R.drawable.ic_history_24px),
+        NavigationItem("likes", R.id.menu_like_history, R.string.like_history_title, R.drawable.ic_history_24px),
+        NavigationItem("posts", R.id.menu_video_posts, R.string.post_video, R.drawable.ic_cloud_upload_black_24dp),
+        NavigationItem("account", R.id.menu_video_account, R.string.mypage, R.drawable.ic_outline_account_circle_24px),
+        NavigationItem("live", R.id.menu_community, R.string.nicolive, R.drawable.live_icon),
+        NavigationItem("login", R.id.menu_login, R.string.login, R.drawable.ic_lock_outline_black_24dp),
+        NavigationItem("settings", R.id.menu_setting, R.string.setting, R.drawable.ic_outline_settings_24px)
+    )
+    private val defaultNavigationKeys = setOf("video", "search", "cache")
+    private var displayedNavigationKeys: List<String>? = null
+
+    private fun orderedNavigationKeys(selected: Set<String>): List<String> {
+        val order = (prefSetting.getString("main_navigation_order", "") ?: "").split(',')
+        return com.kusamaru.standroid.ui.orderSelection(navigationItems.map { it.key }, selected, order, 4)
+    }
+
+    private fun configureBottomNavigation() {
+        val stored = prefSetting.getStringSet("main_navigation_items", defaultNavigationKeys) ?: defaultNavigationKeys
+        val keys = orderedNavigationKeys(stored).ifEmpty { orderedNavigationKeys(defaultNavigationKeys) }
+        if (displayedNavigationKeys == keys) return
+        val nav = viewBinding.mainActivityBottomNavigationView
+        val selected = nav.selectedItemId
+        val menu = nav.menu
+        menu.clear()
+        keys.forEachIndexed { index, key ->
+            val item = navigationItems.first { it.key == key }
+            menu.add(0, item.id, index, item.title).setIcon(item.icon)
+        }
+        menu.add(0, R.id.menu_more, 100, R.string.main_navigation_more).setIcon(R.drawable.ic_more_vert_24px)
+        (menu.findItem(selected) ?: menu.findItem(R.id.menu_more))?.isChecked = true
+        displayedNavigationKeys = keys
+    }
+
+    fun selectNavigationDestination(id: Int) {
+        val nav = viewBinding.mainActivityBottomNavigationView
+        if (nav.menu.findItem(id) != null) {
+            nav.selectedItemId = id
+        } else if (openNavigationDestination(id)) {
+            nav.menu.findItem(R.id.menu_more)?.isChecked = true
+        }
+    }
+
+    private fun openNavigationDestination(id: Int): Boolean {
+        when (id) {
+            R.id.menu_login -> if (isConnectionInternet(this)) setFragment(LoginFragment()) else return false
+            R.id.menu_community -> if (isConnectionInternet(this)) showProgramListFragment() else return false
+            R.id.menu_setting -> setFragment(SettingsFragment())
+            R.id.menu_nicovideo -> if (isConnectionInternet(this)) showVideoListFragment() else return false
+            R.id.menu_search -> if (isConnectionInternet(this)) showVideoSearch(null, false) else return false
+            R.id.menu_cache -> setFragment(NicoVideoCacheFragment())
+            R.id.menu_mylist -> if (isConnectionInternet(this)) showVideoPage("mylist") else return false
+            R.id.menu_feed -> if (isConnectionInternet(this)) showVideoPage("feed") else return false
+            R.id.menu_video_history -> if (isConnectionInternet(this)) showVideoPage("history") else return false
+            R.id.menu_like_history -> showVideoPage("likes")
+            R.id.menu_video_posts -> if (isConnectionInternet(this)) showVideoPage("posts") else return false
+            R.id.menu_video_account -> if (isConnectionInternet(this)) showVideoPage("account") else return false
+            R.id.menu_nimado -> startActivity(Intent(this, NimadoActivity::class.java))
+            R.id.menu_navigation_settings -> showNavigationSettings()
+            else -> return false
+        }
+        return true
+    }
+
+    private fun showMoreMenu() {
+        val anchor = viewBinding.mainActivityBottomNavigationView.findViewById<View>(R.id.menu_more) ?: return
+        android.widget.PopupMenu(this, anchor).apply {
+            navigationItems.forEachIndexed { index, item -> menu.add(0, item.id, index, item.title) }
+            menu.add(0, R.id.menu_nimado, 100, R.string.nimado)
+            menu.add(0, R.id.menu_navigation_settings, 101, R.string.main_navigation_customize)
+            setOnMenuItemClickListener { item ->
+                if (item.itemId == R.id.menu_more) false else {
+                    if (viewBinding.mainActivityBottomNavigationView.menu.findItem(item.itemId) != null) {
+                        selectNavigationDestination(item.itemId)
+                        true
+                    } else {
+                        val opened = openNavigationDestination(item.itemId)
+                        if (opened && item.itemId != R.id.menu_navigation_settings && item.itemId != R.id.menu_nimado) {
+                            viewBinding.mainActivityBottomNavigationView.menu.findItem(R.id.menu_more)?.isChecked = true
+                        }
+                        opened
+                    }
+                }
+            }
+            show()
+        }
+    }
+
+    fun showNavigationSettings() {
+        val current = prefSetting.getStringSet("main_navigation_items", defaultNavigationKeys) ?: defaultNavigationKeys
+        val initial = orderedNavigationKeys(current) + navigationItems.map { it.key }.filterNot { it in current }
+        com.kusamaru.standroid.ui.showOrderedSelectionDialog(this, getString(R.string.main_navigation_customize),
+            initial.map { key -> key to getString(navigationItems.first { it.key == key }.title) },
+            current, 4, R.string.main_navigation_invalid) { order ->
+            prefSetting.edit().putStringSet("main_navigation_items", order.toSet())
+                .putString("main_navigation_order", order.joinToString(",")).apply()
+            configureBottomNavigation()
+        }
+    }
+
+    private fun showVideoPage(page: String) {
+        if (!hasUserSession(this) || isNotLoginMode(this)) {
+            setFragment(LoginFragment(), forceAdd = true)
+            Toast.makeText(this, R.string.login_required, Toast.LENGTH_SHORT).show()
+            return
+        }
+        setFragment(NicoVideoSelectFragment().apply {
+            arguments = Bundle().apply { putString("page", page) }
+        }, forceAdd = true)
+    }
+
+    private fun showVideoSearch(query: String?, isTag: Boolean) {
+        if (!hasUserSession(this) && !isNotLoginMode(this)) {
+            setFragment(LoginFragment())
+            Toast.makeText(this, R.string.login_required, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val fragment = NicoVideoSelectFragment().apply {
+            arguments = Bundle().apply {
+                putBoolean("open_search", true)
+                query?.let { putString("search", it) }
+                putBoolean("search_is_tag", isTag)
+            }
+        }
+        setFragment(fragment, forceAdd = true)
+        val menu = viewBinding.mainActivityBottomNavigationView.menu
+        (menu.findItem(R.id.menu_search) ?: menu.findItem(R.id.menu_more))?.isChecked = true
+    }
+
+    private fun submitMainInput() {
+        val edit = viewBinding.activityMainContentIdEditText
+        when (val input = parseMainInput(edit.text.toString())) {
+            is MainInput.Content -> launchIdRegexPlay(input.value)
+            is MainInput.Search -> if (isConnectionInternet(this)) showVideoSearch(input.query, input.isTag)
+            MainInput.Empty -> if (isConnectionInternet(this)) showVideoSearch(null, false)
+        }
+        edit.clearFocus()
+        (getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
+            .hideSoftInputFromWindow(edit.windowToken, 0)
+    }
+
     // 新UIの説明出すボタン。「？」ボタン
     private fun initNewUIDescription() {
         viewBinding.mainActivityShowNewUiDescriptionImageView.setOnClickListener {
@@ -432,25 +705,26 @@ class MainActivity : AppCompatActivity() {
 
     // 番組一覧
     private fun showProgramListFragment() {
-        //ログイン情報があるかどうか
-        if (prefSetting.getString("mail", "")?.isNotEmpty() == true) {
+        // 保存済みセッションがあるかどうか
+        if (hasUserSession(this)) {
             setFragment(ProgramListFragment())
         } else {
             // ログイン画面へ切り替える
             setFragment(LoginFragment())
-            Toast.makeText(this, getString(R.string.mail_pass_error), Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.login_required), Toast.LENGTH_SHORT).show()
         }
     }
 
     // 動画一覧
     private fun showVideoListFragment() {
-        //ログイン情報があるかどうか
-        if (prefSetting.getString("mail", "")?.isNotEmpty() == true || isNotLoginMode(this)) {
-            setFragment(NicoVideoSelectFragment())
+        // 保存済みセッションがあるかどうか
+        if (hasUserSession(this) || isNotLoginMode(this)) {
+            // The same container can currently be showing search rather than ranking.
+            setFragment(NicoVideoSelectFragment(), forceAdd = true)
         } else {
             // ログイン画面へ切り替える
             setFragment(LoginFragment())
-            Toast.makeText(this, getString(R.string.mail_pass_error), Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.login_required), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -473,13 +747,12 @@ class MainActivity : AppCompatActivity() {
      * 生放送、番組ID入力画面
      * */
     private fun initIDInput() {
-        // Enter押したら再生する
-        viewBinding.activityMainContentIdEditText.setOnKeyListener { v, keyCode, event ->
-            // 二回呼ばれる対策
-            if (event.action == KeyEvent.ACTION_DOWN && keyCode == KeyEvent.KEYCODE_ENTER) {
-                launchIdRegexPlay(viewBinding.activityMainContentIdEditText.text.toString())
-            }
-            false
+        viewBinding.activityMainContentIdEditText.setOnEditorActionListener { _, actionId, event ->
+            if ((actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH && (event == null || event.action == KeyEvent.ACTION_UP)) ||
+                (event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_UP)) {
+                submitMainInput()
+                true
+            } else event?.keyCode == KeyEvent.KEYCODE_ENTER
         }
     }
 
@@ -497,7 +770,7 @@ class MainActivity : AppCompatActivity() {
         }
         viewBinding.activityMainConnectButton.setOnClickListener {
             // 画面切り替え
-            launchIdRegexPlay(viewBinding.activityMainContentIdEditText.text.toString())
+            submitMainInput()
         }
     }
 
@@ -514,14 +787,14 @@ class MainActivity : AppCompatActivity() {
             nicoIDMatcher.find() -> {
                 // 生放送ID
                 val liveId = nicoIDMatcher.group()
-                if (hasMailPass(this)) {
+                if (hasUserSession(this)) {
                     setNicoliveFragment(liveId)
                 }
             }
             communityIDMatcher.find() -> {
                 // コミュID
                 val communityId = communityIDMatcher.group()
-                if (hasMailPass(this)) {
+                if (hasUserSession(this)) {
                     // エラー時
                     val errorHandler = CoroutineExceptionHandler { coroutineContext, throwable ->
                         showToast("${getString(R.string.error)}\n${throwable}")
@@ -564,7 +837,8 @@ class MainActivity : AppCompatActivity() {
      * */
     fun setVisibilityBottomNav() {
         val fragment = supportFragmentManager.findFragmentById(R.id.main_activity_fragment_layout)
-        viewBinding.mainActivityBottomNavigationView.isVisible = (fragment as? MainActivityPlayerFragmentInterface)?.isMiniPlayerMode() ?: true
+        viewBinding.mainActivityBottomNavigationView.isVisible = !isInPictureInPictureMode &&
+            ((fragment as? MainActivityPlayerFragmentInterface)?.isMiniPlayerMode() ?: true)
     }
 
     /**
@@ -583,9 +857,160 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private var pipMediaSession: android.support.v4.media.session.MediaSessionCompat? = null
+    var pipTransitionPending = false
+        private set
+    private var autoPipEnabled = false
+    private val pipPlayAction by lazy { "$packageName.PIP_PLAY" }
+    private val pipPauseAction by lazy { "$packageName.PIP_PAUSE" }
+    private var pipReceiverRegistered = false
+    private val pipControlReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                pipPlayAction -> setPipPlaying(true)
+                pipPauseAction -> setPipPlaying(false)
+            }
+        }
+    }
+
+    private fun currentVideoPlaying(): Boolean = when (val player = supportFragmentManager.findFragmentById(R.id.main_activity_fragment_layout)) {
+        is NicoVideoFragment -> player.viewModel.playerIsPlaying.value == true
+        is JCNicoVideoFragment -> player.viewModel.playerIsPlaying.value == true
+        else -> false
+    }
+
+    private fun pipParams(playing: Boolean): android.app.PictureInPictureParams {
+        val title = getString(if (playing) R.string.pip_pause else R.string.play)
+        val intent = Intent(if (playing) pipPauseAction else pipPlayAction).setPackage(packageName)
+        val pendingIntent = android.app.PendingIntent.getBroadcast(this, if (playing) 1 else 2, intent,
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
+        val icon = android.graphics.drawable.Icon.createWithResource(this,
+            if (playing) R.drawable.ic_pip_pause else R.drawable.ic_pip_play)
+        val action = android.app.RemoteAction(icon, title, title, pendingIntent)
+        val builder = android.app.PictureInPictureParams.Builder()
+            .setAspectRatio(android.util.Rational(16, 9))
+            .setActions(listOf(action))
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            builder.setAutoEnterEnabled(autoPipEnabled)
+        }
+        return builder.build()
+    }
+
+    private fun setPipPlaying(playing: Boolean) {
+        when (val player = supportFragmentManager.findFragmentById(R.id.main_activity_fragment_layout)) {
+            is NicoVideoFragment -> player.setPipPlaying(playing)
+            is JCNicoVideoFragment -> player.setPipPlaying(playing)
+        }
+        updatePipPlayback(playing)
+    }
+
+    private fun unregisterPipControls() {
+        if (pipReceiverRegistered) {
+            unregisterReceiver(pipControlReceiver)
+            pipReceiverRegistered = false
+        }
+    }
+
+    /** Configure Android 12 gesture navigation before the user swipes home. */
+    fun updateVideoAutoPip(isPlaying: Boolean) {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S ||
+            !packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
+        autoPipEnabled = isPlaying && (prefSetting.getBoolean("setting_leave_pip", false) ||
+            prefSetting.getBoolean("setting_leave_popup", false)) &&
+            packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)
+        setPictureInPictureParams(pipParams(isPlaying))
+    }
+
+    private fun updatePipPlayback(playing: Boolean) {
+        pipMediaSession?.setPlaybackState(android.support.v4.media.session.PlaybackStateCompat.Builder()
+            .setActions(android.support.v4.media.session.PlaybackStateCompat.ACTION_PLAY or android.support.v4.media.session.PlaybackStateCompat.ACTION_PAUSE or android.support.v4.media.session.PlaybackStateCompat.ACTION_PLAY_PAUSE)
+            .setState(if (playing) android.support.v4.media.session.PlaybackStateCompat.STATE_PLAYING else android.support.v4.media.session.PlaybackStateCompat.STATE_PAUSED, android.support.v4.media.session.PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN, 1f).build())
+        if (isInPictureInPictureMode) setPictureInPictureParams(pipParams(playing))
+    }
+
+    private fun startPipMediaSession() {
+        pipMediaSession?.release()
+        if (!pipReceiverRegistered) {
+            val filter = android.content.IntentFilter().apply {
+                addAction(pipPlayAction)
+                addAction(pipPauseAction)
+            }
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(pipControlReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                registerReceiver(pipControlReceiver, filter)
+            }
+            pipReceiverRegistered = true
+        }
+        pipMediaSession = android.support.v4.media.session.MediaSessionCompat(this, "StanDroidPiP").apply {
+            setCallback(object : android.support.v4.media.session.MediaSessionCompat.Callback() {
+                override fun onPlay() = setPipPlaying(true)
+                override fun onPause() = setPipPlaying(false)
+            })
+            isActive = true
+        }
+        updatePipPlayback(currentVideoPlaying())
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        pipTransitionPending = false
+        when (val player = supportFragmentManager.findFragmentById(R.id.main_activity_fragment_layout)) {
+            is NicoVideoFragment -> player.setSystemPipMode(isInPictureInPictureMode)
+            is JCNicoVideoFragment -> player.setSystemPipMode(isInPictureInPictureMode)
+        }
+        viewBinding.activityMainToolBar.isVisible = !isInPictureInPictureMode
+        if (isInPictureInPictureMode) {
+            viewBinding.mainActivityBottomNavigationView.isVisible = false
+            startPipMediaSession()
+        } else {
+            pipMediaSession?.release()
+            pipMediaSession = null
+            unregisterPipControls()
+            setVisibilityBottomNav()
+        }
+    }
+
+    override fun onDestroy() {
+        pipMediaSession?.release()
+        pipMediaSession = null
+        unregisterPipControls()
+        if (lockReceiverRegistered) unregisterReceiver(screenLockReceiver)
+        lockReceiverRegistered = false
+        super.onDestroy()
+    }
+
+    fun enterSystemVideoPip(): Boolean {
+        if (!packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+            Toast.makeText(this, "この端末はピクチャー イン ピクチャーに対応していません", Toast.LENGTH_SHORT).show()
+            return false
+        }
+        return try {
+            enterPictureInPictureMode(pipParams(currentVideoPlaying()))
+        } catch (e: IllegalStateException) {
+            false
+        }
+    }
+
     /** アプリを離れたとき */
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
+        userLeavingNormally = true
+        val player = supportFragmentManager.findFragmentById(R.id.main_activity_fragment_layout)
+        val hasVideo = when (player) {
+            is NicoVideoFragment -> player.viewModel.nicoVideoData.value != null
+            is JCNicoVideoFragment -> player.viewModel.nicoVideoData.value != null
+            else -> false
+        }
+        val wantsPip = prefSetting.getBoolean("setting_leave_pip", false) ||
+            prefSetting.getBoolean("setting_leave_popup", false)
+        if (hasVideo && wantsPip) {
+            pipTransitionPending = true
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S && autoPipEnabled) return
+            if (!enterSystemVideoPip()) pipTransitionPending = false
+            // A failed PiP request must not silently start the old overlay player.
+            return
+        }
         // アプリを離れたらポップアップ再生
         val isLeaveAppPopup = prefSetting.getBoolean("setting_leave_popup", false)
         // アプリを離れたらバックグラウンド再生
@@ -610,23 +1035,23 @@ class MainActivity : AppCompatActivity() {
                 }
                 // 動画
                 is NicoVideoFragment -> {
+                    val fragment = this
                     viewModel.nicoVideoData.value?.apply {
-                        if (isLeaveAppPopup || isLeaveAppBackground) {
-                            viewModel.playerIsPlaying.value = false
+                        if (isLeaveAppBackground) {
+                            fragment.setPipPlaying(false)
                         }
                         when {
-                            isLeaveAppPopup -> startVideoPlayService(context = context, mode = "popup", videoId = videoId, isCache = isCache, videoQuality = viewModel.currentVideoQuality, audioQuality = viewModel.currentAudioQuality, seek = viewModel.currentPosition)
                             isLeaveAppBackground -> startVideoPlayService(context = context, mode = "background", videoId = videoId, isCache = isCache, videoQuality = viewModel.currentVideoQuality, audioQuality = viewModel.currentAudioQuality, seek = viewModel.currentPosition)
                         }
                     }
                 }
                 is JCNicoVideoFragment -> {
+                    val fragment = this
                     viewModel.nicoVideoData.value?.apply {
-                        if (isLeaveAppPopup || isLeaveAppBackground) {
-                            viewModel.playerIsPlaying.value = false
+                        if (isLeaveAppBackground) {
+                            fragment.setPipPlaying(false)
                         }
                         when {
-                            isLeaveAppPopup -> startVideoPlayService(context = context, mode = "popup", videoId = videoId, isCache = isCache, videoQuality = viewModel.currentVideoQuality, audioQuality = viewModel.currentAudioQuality, seek = viewModel.currentPosition)
                             isLeaveAppBackground -> startVideoPlayService(context = context, mode = "background", videoId = videoId, isCache = isCache, videoQuality = viewModel.currentVideoQuality, audioQuality = viewModel.currentAudioQuality, seek = viewModel.currentPosition)
                         }
                     }

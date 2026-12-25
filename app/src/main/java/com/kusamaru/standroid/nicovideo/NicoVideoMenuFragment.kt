@@ -250,10 +250,7 @@ class NicoVideoMenuFragment : Fragment() {
                 viewBinding.fragmentNicovideoMenuBackgroundButton.isEnabled = false
             } else {
                 viewBinding.fragmentNicovideoMenuPopupButton.setOnClickListener {
-                    // ポップアップ再生
-                    startVideoPlayService(context = context, mode = "popup", videoId = videoId, isCache = isCache, videoQuality = viewModel.currentVideoQuality, audioQuality = viewModel.currentAudioQuality)
-                    // Activity落とす
-                    activity?.finish()
+                    (activity as? com.kusamaru.standroid.MainActivity)?.enterSystemVideoPip()
                 }
                 viewBinding.fragmentNicovideoMenuBackgroundButton.setOnClickListener {
                     // バッググラウンド再生

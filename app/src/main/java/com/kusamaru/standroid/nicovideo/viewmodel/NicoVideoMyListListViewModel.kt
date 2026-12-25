@@ -29,7 +29,7 @@ class NicoVideoMyListListViewModel(application: Application, private val myListI
     private val prefSetting = PreferenceManager.getDefaultSharedPreferences(context)
 
     /** ニコニコのログイン情報。ユーザーセッション */
-    private val userSession = prefSetting.getString("user_session", "") ?: ""
+    private val userSession get() = prefSetting.getString("user_session", "") ?: ""
 
     /** 動画一覧を送るLiveData */
     val nicoVideoDataListLiveData = MutableLiveData<ArrayList<NicoVideoData>>()
@@ -54,38 +54,32 @@ class NicoVideoMyListListViewModel(application: Application, private val myListI
         }
         viewModelScope.launch(errorHandler + Dispatchers.IO) {
             loadingLiveData.postValue(true)
-            // API叩く
-            val spMyListAPI = NicoVideoSPMyListAPI()
-            val response = when {
-                myListId.isEmpty() -> {
-                    // とりあえずマイリスト
-                    spMyListAPI.getToriaezuMyListList(userSession)
-                }
-                isMe -> {
-                    // わたし
-                    spMyListAPI.getMyListItems(myListId, userSession)
-                }
-                else -> {
-                    // ほかのひと
-                    spMyListAPI.getOtherUserMyListItems(myListId, userSession)
-                }
-            }
-            // 失敗時
-            if (!response.isSuccessful) {
-                withContext(Dispatchers.Main) {
-                    showToast("${getString(R.string.error)}\n${response.code}")
-                }
-            }
-            val responseString = response.body?.string()
-            // パース
-            nicoVideoDataListRaw = withContext(Dispatchers.Default) {
-                if (isMe) {
-                    // わたし
-                    spMyListAPI.parseMyListItems(myListId, responseString)
-                } else {
-                    // 他の人
-                    spMyListAPI.parseOtherUserMyListJSON(responseString)
-                }
+            try {
+                val api = NicoVideoSPMyListAPI()
+                val videos = arrayListOf<NicoVideoData>()
+                var page = 1
+                do {
+                    val response = if (myListId.isEmpty()) api.getToriaezuMyListList(userSession)
+                        else api.getMyListDetail(myListId, userSession, isMe = isMe, pageSize = 100, page = page)
+                    val body = response.use {
+                        if (!it.isSuccessful) {
+                            showToast("${getString(R.string.error)}\n${it.code}")
+                            return@launch
+                        }
+                        it.body?.string() ?: return@launch
+                    }
+                    val hasNext = if (myListId.isEmpty()) {
+                        videos.addAll(api.parseMyListItems(myListId, body))
+                        false
+                    } else {
+                        videos.addAll(api.parseOtherUserMyListJSON(body, isMe, myListId))
+                        org.json.JSONObject(body).getJSONObject("data").getJSONObject("mylist").optBoolean("hasNext", false)
+                    }
+                    page++
+                } while (hasNext)
+                nicoVideoDataListRaw = videos
+            } finally {
+                loadingLiveData.postValue(false)
             }
             // ソート
             sort(0)

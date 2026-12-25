@@ -43,6 +43,7 @@
 
                     <ImageView
                         android:id="@+id/main_activity_show_new_ui_description_image_view"
+                        android:visibility="gone"
                         android:layout_width="wrap_content"
                         android:layout_height="match_parent"
                         android:clickable="true"
@@ -56,6 +57,7 @@
 
                     <ImageView
                         android:id="@+id/activity_main_nimado_button"
+                        android:visibility="gone"
                         android:layout_width="wrap_content"
                         android:layout_height="match_parent"
                         android:clickable="true"
@@ -73,7 +75,9 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:ems="10"
-                        android:hint="@string/liveid_or_communityid"
+                        android:hint="@string/main_search_hint"
+                        android:singleLine="true"
+                        android:imeOptions="actionSearch"
                         android:inputType="text"
                         android:text="" />
 
@@ -88,6 +92,7 @@
                         android:paddingEnd="10sp"
                         app:tint="#ffffff"
                         android:tooltipText="@string/history"
+                        android:contentDescription="@string/history"
                         app:srcCompat="@drawable/ic_history_24px" />
 
                     <ImageView
@@ -100,8 +105,9 @@
                         android:paddingStart="10sp"
                         android:paddingEnd="10sp"
                         app:tint="#ffffff"
-                        android:tooltipText="@string/connection"
-                        app:srcCompat="@drawable/ic_play_arrow_24px" />
+                        android:tooltipText="@string/main_search_submit"
+                        android:contentDescription="@string/main_search_submit"
+                        app:srcCompat="@drawable/ic_24px" />
                 </LinearLayout>
             </androidx.cardview.widget.CardView>
 
@@ -179,6 +185,8 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
+        app:labelVisibilityMode="labeled"
+        app:itemHorizontalTranslationEnabled="false"
         app:menu="@menu/main_activity_menu" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

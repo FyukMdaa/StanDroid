@@ -89,7 +89,7 @@ class NicoVideoSPMyListAPI {
      * */
     suspend fun getToriaezuMyListList(userSession: String) = withContext(Dispatchers.IO) {
         val request = Request.Builder().apply {
-            url("https://nvapi.nicovideo.jp/v1/users/me/deflist/items?pageSize=500")
+            url("https://nvapi.nicovideo.jp/v1/users/me/watch-later?pageSize=500")
             header("Cookie", "user_session=$userSession")
             header("User-Agent", "Stan-Droid;@kusamaru_jp")
             header("x-frontend-id", "3")
@@ -105,18 +105,12 @@ class NicoVideoSPMyListAPI {
      * @param userSession ユーザーセッション。多分なくても（空文字でも）叩けるけど一応。
      * @param pageSize 省略時100件取れます。
      * */
-    suspend fun getOtherUserMyListItems(id: String, userSession: String = "", pageSize: Int = 100) = withContext(Dispatchers.IO) {
-        //とりあえずマイリストと普通のマイリスト。
-        val url = "https://nvapi.nicovideo.jp/v2/mylists/$id?pageSize=$pageSize"
-        val request = Request.Builder().apply {
-            header("Cookie", "user_session=${userSession}")
-            header("x-frontend-id", "6")
-            header("User-Agent", "Stan-Droid;@kusamaru_jp")
-            url(url)
-            get()
-        }.build()
-        okHttpClient.newCall(request).execute()
+    suspend fun getMyListDetail(id: String, userSession: String, isMe: Boolean, pageSize: Int = 100, page: Int = 1) = withContext(Dispatchers.IO) {
+        okHttpClient.newCall(buildMyListDetailRequest(id, userSession, isMe, pageSize, page)).execute()
     }
+
+    suspend fun getOtherUserMyListItems(id: String, userSession: String = "", pageSize: Int = 100, page: Int = 1) =
+        getMyListDetail(id, userSession, isMe = false, pageSize = pageSize, page = page)
 
     /**
      * マイリスト名を返す
@@ -135,7 +129,7 @@ class NicoVideoSPMyListAPI {
     suspend fun parseMyListItems(myListId: String, responseString: String?) = withContext(Dispatchers.Default) {
         val videoItems = arrayListOf<NicoVideoData>()
         val data = JSONObject(responseString).getJSONObject("data")
-        val items = data.getJSONArray("items")
+        val items = data.optJSONArray("items") ?: data.optJSONObject("watchLater")?.getJSONArray("items") ?: data.getJSONObject("mylist").getJSONArray("items")
         for (i in 0 until items.length()) {
             val itemObject = items.getJSONObject(i)
             // マイリスト操作系
@@ -188,14 +182,14 @@ class NicoVideoSPMyListAPI {
      * @param json [getOtherUserMyListItems]の戻り値
      * @return NicoVideoData配列
      * */
-    suspend fun parseOtherUserMyListJSON(json: String?) = withContext(Dispatchers.Default) {
+    suspend fun parseOtherUserMyListJSON(json: String?, isMe: Boolean = false, myListId: String? = null) = withContext(Dispatchers.Default) {
         val myListList = arrayListOf<NicoVideoData>()
         val jsonObject = JSONObject(json)
         val myListItem = jsonObject.getJSONObject("data").getJSONObject("mylist").getJSONArray("items")
         for (i in 0 until myListItem.length()) {
             val video = myListItem.getJSONObject(i)
             val itemId = video.getString("itemId")
-            val videoObject = video.getJSONObject("video")
+            val videoObject = video.optJSONObject("video") ?: continue
             val title = videoObject.getString("title")
             val videoId = videoObject.getString("id")
             val thum = videoObject.getJSONObject("thumbnail").getString("url")
@@ -208,7 +202,8 @@ class NicoVideoSPMyListAPI {
             val duration = videoObject.getLong("duration")
             val data = NicoVideoData(
                 isCache = false,
-                isMylist = false,
+                isMylist = isMe,
+                mylistId = if (isMe) myListId else null,
                 title = title,
                 videoId = videoId,
                 thum = thum,
@@ -305,8 +300,16 @@ class NicoVideoSPMyListAPI {
 
     // UnixTimeへ変換
     private fun toUnixTime(time: String): Long {
-        val simpleDateFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ")
-        return simpleDateFormat.parse(time).time
+        return java.time.OffsetDateTime.parse(time).toInstant().toEpochMilli()
     }
 
+}
+/** The public endpoint rejects private lists even when the owner is logged in. */
+internal fun buildMyListDetailRequest(id: String, session: String, isMe: Boolean, pageSize: Int, page: Int): Request {
+    val path = if (isMe) "v1/users/me/mylists" else "v2/mylists"
+    val url = okhttp3.HttpUrl.Builder().scheme("https").host("nvapi.nicovideo.jp")
+        .addPathSegments(path).addPathSegment(id)
+        .addQueryParameter("pageSize", pageSize.toString()).addQueryParameter("page", page.toString()).build()
+    return Request.Builder().url(url).header("Cookie", "user_session=$session")
+        .header("x-frontend-id", "6").header("User-Agent", "Stan-Droid;@kusamaru_jp").get().build()
 }

@@ -46,8 +46,11 @@ class NicoLikeAPI {
      * @return お礼メッセージ。未設定の場合は「文字列の"null"」が帰ってくるから気をつけて。例：sm37252062
      * */
     suspend fun parseLike(responseString: String?) = withContext(Dispatchers.Default) {
-        val jsonObject = JSONObject(responseString)
-        return@withContext jsonObject.optJSONObject("data")?.getString("thanksMessage")
+        if (responseString.isNullOrBlank()) return@withContext null
+        return@withContext try {
+            val data = JSONObject(responseString).optJSONObject("data") ?: return@withContext null
+            if (data.isNull("thanksMessage")) null else data.optString("thanksMessage").takeUnless { it == "null" }
+        } catch (_: org.json.JSONException) { null }
     }
 
     /**
